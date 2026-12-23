@@ -1,0 +1,53 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>차량 런처 시안</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#000;font-family:"Malgun Gothic",sans-serif;color:#eef1f4;overflow:hidden}
+.screen{width:1920px;height:720px;background:#0d1114;padding:24px;display:grid;gap:20px;grid-template-columns:460px 1fr 500px;grid-template-rows:1fr 176px;transform-origin:0 0}
+section{background:#171d22;border-radius:20px;padding:28px 32px;min-width:0}
+button{font:inherit;color:inherit;border:0;background:#26303a;border-radius:16px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+button:active{background:#3b4a58}
+svg{fill:currentColor;display:block}
+.dim{color:#9aa7b3}
+.drive{display:flex;flex-direction:column;justify-content:space-between}
+.speed{text-align:center}.speed b{font-size:190px;line-height:1;font-weight:600;letter-spacing:-6px;font-variant-numeric:tabular-nums}.speed p{font-size:30px}
+.row{display:flex;justify-content:space-between;align-items:baseline;font-size:30px}
+.bar{height:22px;border-radius:11px;background:#2b353f;margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;width:62%;background:#5cc8a4}
+.media{display:flex;flex-direction:column;justify-content:space-between}
+.song h1{font-size:54px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:10px 0 6px}.song p{font-size:30px}
+.prog{height:8px;border-radius:4px;background:#2b353f}.prog i{display:block;height:100%;width:38%;background:#eef1f4;border-radius:4px}
+.time{font-size:24px;margin-top:10px}
+.keys{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:16px}.keys button{height:124px}.keys .play{background:#5cc8a4;color:#0d1114}
+.right{display:flex;flex-direction:column;justify-content:space-between}
+.clock{display:flex;justify-content:space-between;align-items:baseline}.clock b{font-size:84px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}.clock span{font-size:28px;white-space:nowrap}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:16px}.apps button{height:136px;font-size:30px;flex-direction:column;gap:12px}
+.air{grid-column:1/4;display:grid;grid-template-columns:330px 1fr 1fr 1fr 330px;gap:16px;padding:24px 28px}
+.air button{height:128px;font-size:30px}
+.temp{display:grid;grid-template-columns:92px 1fr 92px;align-items:center;text-align:center;font-size:46px;font-weight:600}.temp button{font-size:48px}.temp small{display:block;font-size:24px;font-weight:400}
+.fan{display:grid;grid-template-columns:92px 1fr 92px;align-items:center;text-align:center;font-size:40px;font-weight:600}.fan small{display:block;font-size:24px;font-weight:400}.fan button{font-size:48px}
+.seat{gap:16px;display:grid;grid-template-columns:1fr 1fr}
+.on{background:#1f4a5e;color:#a9e2fb}
+</style>
+<div class="screen">
+<section class="drive"><div class="speed"><b>64</b><p class="dim">km/h</p></div>
+<div><div class="row"><span class="dim">연료</span><span>62%</span></div><div class="bar"><i></i></div></div></section>
+<section class="media"><div class="song"><p class="dim">블루투스 재생 중</p><h1>곡 제목이 여기에 나옵니다</h1><p class="dim">가수 이름</p></div>
+<div><div class="prog"><i></i></div><div class="row time dim"><span>1:24</span><span>3:42</span></div></div>
+<div class="keys"><button aria-label="이전 곡"><svg width="56" height="56" viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+<button class="play" aria-label="재생/정지" onclick="p=!p;this.innerHTML=p?A:B"></button>
+<button aria-label="다음 곡"><svg width="56" height="56" viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button></div></section>
+<section class="right"><div class="clock"><b id="t"></b><span class="dim" id="d"></span></div>
+<div class="apps"><button><svg width="48" height="48" viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z"/></svg>내비</button>
+<button><svg width="48" height="48" viewBox="0 0 24 24"><path d="M4 3h5l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v5c0 1-1 1-2 1C10 21 3 14 3 5c0-1 0-2 1-2z"/></svg>전화</button>
+<button><svg width="48" height="48" viewBox="0 0 24 24"><path d="M4 8h16v12H4zM6 5l11-3 .6 2L9 7H6zM7 11v2h10v-2zm0 5v2h5v-2z" fill-rule="evenodd"/></svg>라디오</button>
+<button><svg width="48" height="48" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>순정 홈</button></div></section>
+<section class="air"><div class="temp"><button aria-label="운전석 온도 내림">−</button><div><small class="dim">운전석</small>22.0°</div><button aria-label="운전석 온도 올림">+</button></div>
+<div class="fan"><button aria-label="바람 약하게">−</button><div><small class="dim">바람</small>3</div><button aria-label="바람 세게">+</button></div>
+<div class="seat"><button class="on">A/C</button><button>자동</button></div>
+<div class="seat"><button>열선</button><button>통풍</button></div>
+<div class="temp"><button aria-label="조수석 온도 내림">−</button><div><small class="dim">조수석</small>22.0°</div><button aria-label="조수석 온도 올림">+</button></div></section>
+</div>
+<script>
+const A='<svg width="72" height="72" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',B='<svg width="72" height="72" viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></svg>';let p=true;document.querySelector('.play').innerHTML=A
+const tick=()=>{const n=new Date;t.textContent=n.toTimeString().slice(0,5);d.textContent=(n.getMonth()+1)+'월 '+n.getDate()+'일 ('+'일월화수목금토'[n.getDay()]+')'};tick();setInterval(tick,1000)
+const fit=()=>document.querySelector('.screen').style.transform=`scale(${Math.min(innerWidth/1920,innerHeight/720)})`;fit();onresize=fit
+</script></html>

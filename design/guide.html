@@ -1,0 +1,67 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>차에서 할 일</title>
+<style>
+@page{size:A4;margin:12mm 15mm}
+*{box-sizing:border-box}
+body{font:12pt/1.48 "Malgun Gothic",sans-serif;color:#1b2227;margin:0}
+h1{font-size:22pt;margin:0 0 2mm}
+h2{font-size:14.5pt;margin:5mm 0 2mm;padding-bottom:1mm;border-bottom:1.5pt solid #1f7a5c;break-after:avoid}
+p{margin:1.5mm 0}ol,ul{margin:1mm 0;padding-left:7mm}li{margin:1mm 0;break-inside:avoid}
+.warn{background:#fdf1dc;padding:3mm 4mm;border-radius:2mm;margin:3mm 0;break-inside:avoid}
+code{font-family:Consolas,"Malgun Gothic",monospace;font-size:11.5pt;background:#eef1f3;padding:0 1mm;border-radius:1mm}
+pre{font:11.5pt/1.45 Consolas,"Malgun Gothic",monospace;background:#eef1f3;padding:3mm 4mm;border-radius:2mm;margin:2mm 0;break-inside:avoid}
+table{width:100%;border-collapse:collapse;margin:2mm 0;font-size:11.5pt}tr{break-inside:avoid}
+th,td{border:.75pt solid #b9c2c9;padding:1.4mm 2.5mm;text-align:left;vertical-align:top}th{background:#eef1f3}
+td:first-child{width:34%}.page{break-before:page}
+</style>
+<h1>차에서 할 일</h1>
+<p>스포티지 NQ5 차량 런처 · 점검 약 5분, 설치 약 5분</p>
+<div class="warn"><b>반드시 주차한 상태에서 하세요.</b> 점검은 읽기만 하고 차의 설정을 바꾸지 않습니다. 점검을 먼저 하고 설치를 나중에 합니다.</div>
+
+<h2>출발 전 준비</h2>
+<ul><li>노트북 충전, 휴대폰 핫스팟 사용 가능 확인</li>
+<li>빈 USB(FAT32 또는 exFAT)에 <code>C:\claude_src\CarLauncher\out\usb</code> 폴더 <b>안의 내용</b>을 맨 위에 복사 (zip은 풀지 않음)</li></ul>
+<pre>USB
+├─ NEMESIS.data
+└─ packages
+   └─ carlauncher.zip</pre>
+
+<h2>1. 점검: 연결하기</h2>
+<ol><li>시동을 켜고 휴대폰 <b>핫스팟</b>을 켭니다.</li>
+<li><b>노트북</b>과 <b>내비</b>를 모두 그 핫스팟에 연결합니다.</li>
+<li>내비에서 <b>NEMESIS Manager &gt; ADB</b>로 들어가 <b>Wireless ADB</b>를 켭니다.</li>
+<li>화면의 <code>adb connect</code> 뒤에 나오는 숫자 주소를 적습니다.<br>주소: ______________________ (예: 192.168.43.25)</li></ol>
+
+<h2>2. 점검: 노트북에서 실행</h2>
+<ol><li><code>C:\claude_src\CarLauncher\tools</code> 폴더의 <b>check-car.cmd</b>를 더블클릭합니다.</li>
+<li>적어 둔 주소를 넣고 엔터를 누릅니다.</li>
+<li>내비에 허용 창이 뜨면 <b>허용</b>을 누릅니다. 도구가 이미 실패로 끝났으면 다시 더블클릭합니다.</li>
+<li><b>2/2 음성 명령을 기록합니다</b>가 나오면 엔터를 누르고, <b>40초 안에</b> 음성인식 버튼을 눌러 차례로 말합니다.<br>“에어컨 켜 줘” → “온도 22도로 해 줘” → “에어컨 꺼 줘”</li>
+<li><b>끝났습니다. 결과: …</b>가 나오면 성공입니다.</li>
+<li>내비에서 <b>Wireless ADB를 꼭 끕니다.</b></li></ol>
+
+<h2 class="page">점검이 안 될 때</h2>
+<table><tr><th>증상</th><th>해 볼 것</th></tr>
+<tr><td>내비에 연결하지 못했습니다</td><td>주소를 다시 확인하고, 노트북과 내비가 같은 핫스팟인지 봅니다.</td></tr>
+<tr><td>그래도 안 됨</td><td>핫스팟이 기기끼리의 연결을 막을 수 있습니다. 다른 휴대폰의 핫스팟으로 해 봅니다.</td></tr>
+<tr><td>40초 안에 다 못 말함</td><td>처음부터 다시 실행합니다. 결과는 따로 저장됩니다.</td></tr>
+<tr><td>끝까지 안 됨</td><td>노트북 창을 사진으로 찍어 옵니다. 설치는 USB로 하므로 따로 할 수 있습니다.</td></tr></table>
+
+<h2>3. 앱 설치</h2>
+<ol><li>시동을 켜 둔 채 USB를 내비 USB 단자에 꽂습니다. ‘지원하는 파일이 없습니다’라는 안내는 무시합니다.</li>
+<li>NEMESIS가 설치할지 물으면 확인을 누릅니다.</li>
+<li><b>NEMESIS Manager &gt; My Packages &gt; Car Launcher &gt; Launch</b>로 엽니다.</li>
+<li>‘곡 정보 권한이 필요합니다’가 나오면 그 글자를 누르고 <b>차량 런처</b>를 허용합니다.</li></ol>
+<p>지울 때는 같은 화면에서 <b>Uninstall</b>을 누릅니다.</p>
+
+<h2>4. 앱을 열고 볼 것</h2>
+<table><tr><th>볼 것</th><th>적어 올 내용</th></tr>
+<tr><td><b>후방카메라</b> (가장 먼저)</td><td>앱을 연 채 브레이크를 밟고 후진 기어를 넣었을 때 평소처럼 바로 뜨는지. <b>늦거나 안 뜨면 앱을 바로 지웁니다.</b></td></tr>
+<tr><td>화면</td><td>잘리거나 한글이 깨지는 곳이 있는지 (사진 한 장)</td></tr>
+<tr><td>곡 버튼</td><td>블루투스 □ &nbsp; USB □ &nbsp; 라디오 □ &nbsp;(되는 것에 표시)</td></tr>
+<tr><td>곡 제목</td><td>나옴 □ &nbsp; 안 나옴 □ &nbsp; 권한에서 막힘 □</td></tr>
+<tr><td>속도</td><td>계기판과의 차이. 주행 중에는 <b>동승자가</b> 봅니다.</td></tr></table>
+<p>연료와 공조는 아직 연결 전이라 값이 나오지 않는 것이 정상입니다.</p>
+
+<h2>다녀온 뒤</h2>
+<p>사진과 함께 “점검했어”라고 알려 주시면 됩니다. 점검 결과는 노트북의 <code>C:\claude_src\CarLauncher\tools\result</code> 폴더에 저장됩니다. 음성 기록에는 전화 이름이나 위치가 섞일 수 있으니 다른 사람에게 보내지 마세요.</p>
+</html>

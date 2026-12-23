@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">차량 런처</string>
+    <string name="media_access">차량 런처 곡 정보 읽기</string>
+</resources>
