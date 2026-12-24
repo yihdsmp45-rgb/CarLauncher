@@ -16,8 +16,11 @@ final class Speedometer implements LocationListener {
 
     private final Context context;
     private final LocationManager manager;
-    private float metersPerSecond;
-    private long receivedAt = -1;
+    private volatile float metersPerSecond;
+    private volatile long receivedAt = -1;
+    /** 속도가 든 신호를 받은 횟수. */
+    volatile int fixes;
+    private int users;
 
     Speedometer(Context context) {
         this.context = context;
@@ -35,25 +38,32 @@ final class Speedometer implements LocationListener {
     }
 
     void start() {
+        users++;
         if (manager == null || !allowed() || !manager.getAllProviders().contains(LocationManager.GPS_PROVIDER)) return;
         manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, this);
     }
 
     void stop() {
+        if (--users > 0) return;
         if (manager != null) manager.removeUpdates(this);
         receivedAt = -1;
     }
 
     /** km/h. 모르면 -1. */
     int kmh() {
+        return Math.round(exact());
+    }
+
+    float exact() {
         if (receivedAt < 0 || SystemClock.elapsedRealtime() - receivedAt > STALE_MS) return -1;
-        return Math.round(metersPerSecond * 3.6f);
+        return metersPerSecond * 3.6f;
     }
 
     @Override public void onLocationChanged(Location location) {
         if (!location.hasSpeed()) return;
         metersPerSecond = location.getSpeed();
         receivedAt = SystemClock.elapsedRealtime();
+        fixes++;
     }
 
     @Override public void onStatusChanged(String provider, int status, Bundle extras) { }

@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.carlauncher">
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 순정 서비스 읽기와 곡 버튼. 차가 아닌 기기에는 없는 권한이라 그냥 무시된다 -->
+    <uses-permission android:name="com.hkmc.permission.AUTOMOTIVE_STATE" />
+    <uses-permission android:name="com.hkmc.permission.AUTOMOTIVE_INFO" />
+    <uses-permission android:name="com.hkmc.permission.AUTOMOTIVE_HVAC" />
+    <uses-permission android:name="com.hkmc.permission.READ_MODE" />
+    <uses-permission android:name="com.hkmc.permission.WRITE_MODE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
@@ -13,6 +21,11 @@
     <!-- 순정 홈을 바꾸지 않는다: HOME 카테고리를 일부러 넣지 않았다 -->
     <application android:label="@string/app_name" android:icon="@drawable/ic_app" android:allowBackup="false"
         android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen">
+        <uses-library android:name="automotive" android:required="false" />
+        <uses-library android:name="com.hkmc.ext.hcan" android:required="false" />
+        <uses-library android:name="com.broadcom.bt" android:required="false" />
+        <activity android:name=".CheckActivity" android:exported="false" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">

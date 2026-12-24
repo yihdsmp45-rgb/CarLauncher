@@ -6,6 +6,7 @@ final class NowPlaying {
     String title;
     String artist;
     boolean playing;
+    boolean live; // 라디오처럼 길이가 없는 것
     long positionMs;
     long durationMs;
 }

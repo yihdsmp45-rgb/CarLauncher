@@ -8,14 +8,25 @@
 Git Bash에서 `./build.sh` → `out/CarLauncher.apk`. Gradle 없이 설치된 안드로이드 SDK(build-tools 36.0.0, platform android-34)와
 Android Studio의 자바만 쓴다. 외부 라이브러리 없음, 안드로이드 4.2(API 17)부터. 서명은 Android Studio 디버그 키(시험용).
 
-## 되는 것 / 아직 안 되는 것 (12-23)
+## 화면에 나오는 것 (0.2, 12-24)
 
-- 속도: GPS. 4초 동안 신호가 없으면 `--`. 권한 없음·위치 꺼짐·신호 없음을 나눠 알려 주고 속도 칸을 누르면 권한·설정으로 간다
-- 곡 표시·제어: 안드로이드 4.4 이상 + '알림 접근' 허용 (5.0부터 MediaSession, 4.4는 RemoteController). 허용 전이면 제목은 못 읽고 버튼만 미디어 키로 보낸다
+차 값은 순정 서비스를 이름으로 찾아 읽는다(`CarApi`, `CarData`). **스포티지에서는 아직 확인하지 못했다.** 못 읽으면 `--`로 두고 이유를 [차량 점검]에 보인다.
+
+- 속도: 처음에는 GPS. 달리면서 순정 값 5가지를 GPS와 견줘(`SpeedMatch`) 맞는 것을 찾으면 그 값으로 바꾸고 기억한다. 차에 따라 두 배로 오거나 늘 0인 값이 있어서다
+- 기어 P·R·N·D(`Gear`): 여러 신호가 어긋나거나 속도와 안 맞으면 표시하지 않는다. 주차 브레이크, 연료(%)
+- 곡: 순정 재생기의 위젯 방송(`CarSongs`) → 안 오면 '알림 접근' 방식(5.0부터 MediaSession, 4.4는 RemoteController)
+- 곡 버튼(`CarKeys`): 순정 모드 키(이전·다음), 블루투스·카플레이 전용 재생/정지 → 안 되면 미디어 키. 라디오는 멈춤이 없다
+- 공조·시트(`Climate`): 상태만 보여 준다. 명령은 보내지 않는다. CAN에도 직접 신호를 보내지 않는다
 - 바로가기: 처음 누르면 열 앱을 고르고, 길게 누르면 바꾼다. 순정 홈은 기기 기본 홈을 연다
-- 연료·공조: 자리만 있음(값도 동작도 없음). 차에서 `tools/check-car.cmd`(읽기 전용)로 방법을 확인한 뒤 연결한다. CAN에 직접 신호를 보내지 않는다
+- [차량 점검](`CheckActivity`): 읽은 값과 이유 / 기어·홀드·브레이크 읽기 항목의 바뀐 값(주행 기록, `Recorder`) / 순정 파일에 있는 관련 이름(`CarNames`). 단수와 오토홀드는 알려진 방법이 없어 이 화면으로 찾는다
+
+순정 서비스 번호·방송 이름·키 값은 ccnc-gen5w(MIT, Copyright (c) 2026 Jacob Pantuso)를 참고했다. NEMESIS·HMG-API(AGPL) 등의 코드는 넣지 않았다.
+`app/src/main/stubs`는 컴파일에만 쓰는 순정 클래스 모양이다.
 
 ## 시험
+
+- `bash test/unit/run.sh` → 기어 판단·속도 고르기 계산 시험
+- `./build.sh app/src/main FakeCar test/fakecar` → 가짜 차 값을 넣은 시험용 앱. adb 방송으로 값을 바꾼다(`FakeCar.java` 머리말)
 
 - `./build.sh test/fakeplayer FakePlayer` → 소리 없이 재생 상태만 알리는 시험용 앱
 - 가상 기기 `12.3_Display`(안드로이드 16 Automotive, 1920×720)에서 확인. 이 가상 기기는 앱 창 폭이 고정이라 다른 화면 크기는 시험하지 못했다

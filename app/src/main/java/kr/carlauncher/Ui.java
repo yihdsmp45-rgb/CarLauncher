@@ -14,7 +14,7 @@ import android.widget.TextView;
 /** 시안(design/mockup.html)의 1920×720 치수를 실제 화면 크기에 맞춰 바꿔 그린다. */
 final class Ui {
     static final int BACK = 0xFF0D1114, PANEL = 0xFF171D22, KEY = 0xFF26303A, KEY_DOWN = 0xFF3B4A58, TRACK = 0xFF2B353F;
-    static final int TEXT = 0xFFEEF1F4, DIM = 0xFF9AA7B3, OFF = 0xFF6B7782, GREEN = 0xFF5CC8A4, GREEN_DOWN = 0xFF8ADCC0;
+    static final int TEXT = 0xFFEEF1F4, DIM = 0xFF9AA7B3, OFF = 0xFF6B7782, GREEN = 0xFF5CC8A4, GREEN_DOWN = 0xFF8ADCC0, AMBER = 0xFFF0B45A;
     static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT, WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
 
     final Context context;

@@ -20,12 +20,12 @@ import android.widget.TextView;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** 한 화면 런처: 속도·연료 / 재생 중인 곡 / 시계·바로가기 / 공조. 배치는 design/mockup.html과 같다. */
+/** 한 화면 런처: 속도·기어·연료 / 재생 중인 곡 / 시계·바로가기 / 공조 상태. */
 public class MainActivity extends Activity {
     private static final long TICK_MS = 500;
     private static final long NOTICE_MS = 3500;
     private static final int ASK_AT_START = 1, ASK_BY_TAP = 2;
-    private static final String UNKNOWN = "--";
+    private static final String UNKNOWN = "--", GEARS = "PRND";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -38,19 +38,23 @@ public class MainActivity extends Activity {
     private final Runnable hideNotice = () -> this.notice.setVisibility(View.GONE);
 
     private FrameLayout root;
+    private CarData car;
     private Speedometer speedometer;
     private Shortcuts shortcuts;
     private MediaSessions sessions; // 안드로이드 5.0 미만이면 null
     private boolean askedLocation;
 
-    private TextView speed, speedNote, source, title, artist, elapsed, duration, clock, date, notice;
-    private Bar progress;
+    private TextView speed, speedNote, source, title, artist, elapsed, duration, clock, date, notice, fuel, brake;
+    private TextView driverTemp, driverSeat, ac, fan, auto, passengerSeat, passengerTemp, check;
+    private final TextView[] gears = new TextView[GEARS.length()];
+    private Bar progress, fuelBar;
     private Icon playIcon;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        speedometer = new Speedometer(this);
+        car = CarData.get(this);
+        speedometer = car.gps;
         shortcuts = new Shortcuts(this);
         if (Build.VERSION.SDK_INT >= 21) sessions = new MediaSessions(this);
         askedLocation = state != null;
@@ -69,7 +73,7 @@ public class MainActivity extends Activity {
             askedLocation = true;
             askLocation(ASK_AT_START);
         }
-        speedometer.start();
+        car.start();
         handler.post(tick);
     }
 
@@ -105,7 +109,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() {
         handler.removeCallbacks(tick);
-        speedometer.stop();
+        car.stop();
         super.onPause();
     }
 
@@ -131,20 +135,38 @@ public class MainActivity extends Activity {
 
     private View drive(Ui ui) {
         LinearLayout p = ui.panel(true, 32, 28);
-        speed = ui.text(UNKNOWN, 190, Ui.TEXT, true);
+        speed = ui.text(UNKNOWN, 160, Ui.TEXT, true);
         speed.setGravity(Gravity.CENTER);
         p.addView(speed, ui.at(Ui.FILL, Ui.WRAP, 0));
         speedNote = ui.text("km/h", 30, Ui.DIM, false);
         speedNote.setGravity(Gravity.CENTER);
         p.addView(speedNote, ui.at(Ui.FILL, Ui.WRAP, 0));
         p.addView(ui.space(), ui.at(Ui.FILL, 0, 1));
-        LinearLayout fuel = ui.box(false);
-        fuel.addView(ui.text("연료", 30, Ui.DIM, false), ui.at(0, Ui.WRAP, 1));
-        fuel.addView(ui.text("연결 전", 30, Ui.OFF, false), ui.at(Ui.WRAP, Ui.WRAP, 0)); // 차에서 읽는 방법을 찾으면 연결
-        p.addView(fuel, ui.at(Ui.FILL, Ui.WRAP, 0));
-        p.addView(new Bar(this, Ui.GREEN), ui.top(ui.at(Ui.FILL, 22, 0), 14));
+        LinearLayout gear = ui.box(false);
+        for (int i = 0; i < gears.length; i++) {
+            gears[i] = ui.text(GEARS.substring(i, i + 1), 48, Ui.OFF, true);
+            gears[i].setGravity(Gravity.CENTER);
+            gear.addView(gears[i], ui.at(0, Ui.WRAP, 1));
+        }
+        p.addView(gear, ui.at(Ui.FILL, Ui.WRAP, 0));
+        p.addView(ui.space(), ui.at(Ui.FILL, 0, 1));
+        brake = line(ui, p, "주차 브레이크");
+        p.addView(ui.space(), ui.at(Ui.FILL, 12, 0));
+        fuel = line(ui, p, "연료");
+        fuelBar = new Bar(this, Ui.GREEN);
+        p.addView(fuelBar, ui.top(ui.at(Ui.FILL, 18, 0), 12));
         p.setOnClickListener(v -> fixLocation());
         return p;
+    }
+
+    /** 왼쪽 이름, 오른쪽 값 한 줄. 값 칸을 돌려준다. */
+    private static TextView line(Ui ui, LinearLayout p, String name) {
+        LinearLayout line = ui.box(false);
+        TextView value = ui.text(UNKNOWN, 30, Ui.OFF, false);
+        line.addView(ui.text(name, 30, Ui.DIM, false), ui.at(0, Ui.WRAP, 1));
+        line.addView(value, ui.at(Ui.WRAP, Ui.WRAP, 0));
+        p.addView(line, ui.at(Ui.FILL, Ui.WRAP, 0));
+        return value;
     }
 
     private View media(Ui ui) {
@@ -223,37 +245,40 @@ public class MainActivity extends Activity {
         return key;
     }
 
-    /** 공조는 자리만 잡아 둔다. 차에서 명령을 보내는 방법을 확인하기 전에는 값도 동작도 없다. */
+    /** 공조는 지금 상태만 보여 준다. 조작은 차의 버튼으로 한다. */
     private View climate(Ui ui) {
         LinearLayout p = ui.panel(false, 28, 24);
-        p.addView(climateStep(ui, "운전석", "온도"), ui.at(0, Ui.FILL, 330));
-        p.addView(climateStep(ui, "바람", "세기"), ui.left(ui.at(0, Ui.FILL, 364), 16));
-        for (String name : new String[] {"A/C", "자동", "열선", "통풍"})
-            p.addView(climateKey(ui, name, 30, name), ui.left(ui.at(0, Ui.FILL, 174), 16));
-        p.addView(climateStep(ui, "조수석", "온도"), ui.left(ui.at(0, Ui.FILL, 330), 16));
+        driverTemp = tile(ui, p, "운전석 온도");
+        driverSeat = tile(ui, p, "운전석 시트");
+        ac = tile(ui, p, "A/C");
+        fan = tile(ui, p, "바람");
+        auto = tile(ui, p, "자동");
+        passengerSeat = tile(ui, p, "조수석 시트");
+        passengerTemp = tile(ui, p, "조수석 온도");
+        LinearLayout key = ui.key(Ui.KEY, Ui.KEY_DOWN, "차량 점검");
+        check = ui.text("", 32, Ui.TEXT, false);
+        key.addView(check, ui.at(Ui.WRAP, Ui.WRAP, 0));
+        key.setOnClickListener(v -> startActivity(new Intent(this, CheckActivity.class)));
+        p.addView(key, ui.left(ui.at(0, Ui.FILL, 1), 16));
         return p;
     }
 
-    private View climateStep(Ui ui, String name, String what) {
-        LinearLayout step = ui.box(false);
-        step.addView(climateKey(ui, "−", 48, name + " " + what + " 내림"), ui.at(92, Ui.FILL, 0));
-        LinearLayout value = ui.box(true);
-        value.setGravity(Gravity.CENTER);
-        value.addView(ui.text(name, 24, Ui.DIM, false), ui.at(Ui.WRAP, Ui.WRAP, 0));
-        value.addView(ui.text(UNKNOWN, 46, Ui.OFF, true), ui.top(ui.at(Ui.WRAP, Ui.WRAP, 0), 6));
-        step.addView(value, ui.at(0, Ui.FILL, 1));
-        step.addView(climateKey(ui, "+", 48, name + " " + what + " 올림"), ui.at(92, Ui.FILL, 0));
-        return step;
-    }
-
-    private View climateKey(Ui ui, String label, int size, String description) {
-        LinearLayout key = ui.key(Ui.KEY, Ui.KEY, description + " (연결 전)");
-        key.addView(ui.text(label, size, Ui.OFF, false), ui.at(Ui.WRAP, Ui.WRAP, 0));
-        key.setOnClickListener(v -> say("공조는 아직 연결되지 않았습니다. 차에서 확인한 뒤 연결합니다."));
-        return key;
+    private static TextView tile(Ui ui, LinearLayout p, String name) {
+        LinearLayout tile = ui.box(true);
+        tile.setGravity(Gravity.CENTER);
+        tile.addView(ui.text(name, 26, Ui.DIM, false), ui.at(Ui.WRAP, Ui.WRAP, 0));
+        TextView value = ui.text(UNKNOWN, 40, Ui.OFF, true);
+        tile.addView(value, ui.top(ui.at(Ui.WRAP, Ui.WRAP, 0), 12));
+        p.addView(tile, p.getChildCount() == 0 ? ui.at(0, Ui.FILL, 1) : ui.left(ui.at(0, Ui.FILL, 1), 16));
+        return value;
     }
 
     private void control(int action) {
+        if (!car.hasStockPlayer() || !controlStock(action)) controlStandard(action);
+    }
+
+    /** 안드로이드 표준 방식: 재생 앱에 직접, 안 되면 미디어 키. */
+    private void controlStandard(int action) {
         try {
             if (sessions != null && sessions.control(action)) {
                 handler.postDelayed(this::refresh, 150);
@@ -265,8 +290,26 @@ public class MainActivity extends Activity {
         MediaKeys.send(this, action);
     }
 
+    /** 차의 방식으로 보낼 수 있으면 보내고 true. */
+    private boolean controlStock(int action) {
+        CarKeys.Result result = error -> {
+            if (error != null) {
+                say("차의 방식이 안 되어(" + error + ") 일반 재생 버튼으로 보냈습니다");
+                controlStandard(action);
+            }
+            handler.postDelayed(car.songs::ask, 400);
+            handler.postDelayed(car.songs::ask, 1500);
+        };
+        if (action != MediaKeys.PLAY_PAUSE) car.keys.seek(action == MediaKeys.NEXT, result);
+        else if (car.songs.isRadio()) say("라디오는 여기서 멈출 수 없습니다. 이전·다음으로 방송을 바꿉니다.");
+        else if (car.songs.isBluetooth()) car.keys.bluetoothPlayPause(result);
+        else if (car.songs.isCarPlay()) car.keys.carPlayPlayPause(result);
+        else return false;
+        return true;
+    }
+
     private void askMediaAccess() {
-        if (Build.VERSION.SDK_INT < 19 || mediaAllowed()) return;
+        if (Build.VERSION.SDK_INT < 19 || car.songs.read() != null || mediaAllowed()) return;
         openSettings(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
     }
 
@@ -287,17 +330,56 @@ public class MainActivity extends Activity {
         put(date, (now.get(Calendar.MONTH) + 1) + "월 " + now.get(Calendar.DAY_OF_MONTH) + "일 ("
                 + "일월화수목금토".charAt(now.get(Calendar.DAY_OF_WEEK) - 1) + ")");
 
-        int kmh = speedometer.kmh();
+        int kmh = car.kmh();
         put(speed, kmh < 0 ? UNKNOWN : String.valueOf(kmh));
         speed.setTextColor(kmh < 0 ? Ui.OFF : Ui.TEXT);
-        put(speedNote, !speedometer.allowed() ? "위치 권한이 필요합니다" : !speedometer.enabled() ? "위치(GPS)가 꺼져 있습니다" : kmh < 0 ? "GPS 신호 기다리는 중" : "km/h");
+        put(speedNote, kmh >= 0 ? (car.guessing() ? "km/h · 확인 전" : "km/h") : !speedometer.allowed() ? "위치 권한이 필요합니다" : !speedometer.enabled() ? "위치(GPS)가 꺼져 있습니다" : "GPS 신호 기다리는 중");
+        for (int i = 0; i < gears.length; i++) gears[i].setTextColor(car.gear == GEARS.charAt(i) ? Ui.GREEN : Ui.OFF);
+        Boolean parked = car.parkingBrake;
+        put(brake, parked == null ? UNKNOWN : parked ? "걸림" : "풀림", parked == null ? Ui.OFF : parked ? Ui.AMBER : Ui.TEXT);
+        int left = car.fuel;
+        put(fuel, left < 0 ? UNKNOWN : left + "%", left < 0 ? Ui.OFF : Ui.TEXT);
+        fuelBar.set(Math.max(0, left) / 100f);
+        refreshClimate();
+        put(check, car.recorder.recording ? "기록 중" : "차량 점검", car.recorder.recording ? Ui.AMBER : Ui.TEXT);
         refreshMedia();
     }
 
+    private void refreshClimate() {
+        Climate c = car.climate;
+        boolean on = c.known && c.on;
+        putTemp(driverTemp, c.driver, c.known, on);
+        putTemp(passengerTemp, c.passenger, c.known, on);
+        putOn(ac, c.known, on && c.ac);
+        putOn(auto, c.known, on && c.auto);
+        put(fan, !c.known ? UNKNOWN : !on || c.fan == 0 ? "꺼짐" : c.fan + "단", on && c.fan > 0 ? Ui.TEXT : Ui.OFF);
+        putSeat(driverSeat, car.driverSeat);
+        putSeat(passengerSeat, car.passengerSeat);
+    }
+
+    private static void putOn(TextView view, boolean known, boolean on) {
+        put(view, !known ? UNKNOWN : on ? "켜짐" : "꺼짐", on ? Ui.GREEN : Ui.OFF);
+    }
+
+    /** 공조가 꺼져 있으면 온도는 흐리게. 설정 범위(17~32도) 밖은 순정 화면처럼 LO·HI다. */
+    private static void putTemp(TextView view, float t, boolean known, boolean on) {
+        put(view, !known || Float.isNaN(t) ? UNKNOWN : t < 17 ? "LO" : t > 32 ? "HI" : String.format(Locale.US, "%.1f°", t), on ? Ui.TEXT : Ui.OFF);
+    }
+
+    /** 2 꺼짐, 3~5 통풍 1~3단, 6~8 열선 1~3단. */
+    private static void putSeat(TextView view, CarApi.Reading r) {
+        Integer v = r == null ? null : r.whole();
+        if (v == null || v < 2 || v > 8) put(view, UNKNOWN, Ui.OFF);
+        else if (v == 2) put(view, "꺼짐", Ui.OFF);
+        else put(view, v < 6 ? "통풍 " + (v - 2) + "단" : "열선 " + (v - 5) + "단", v < 6 ? Ui.GREEN : Ui.AMBER);
+    }
+
     private void refreshMedia() {
-        NowPlaying now = null;
+        NowPlaying now = car.songs.read();
         String empty = "재생 중인 곡이 없습니다", hint = "";
-        if (Build.VERSION.SDK_INT < 19) {
+        if (now != null) {
+            // 순정 재생기가 알려 준 곡
+        } else if (Build.VERSION.SDK_INT < 19) {
             empty = "곡 정보를 읽을 수 없습니다";
             hint = "아래 버튼은 사용할 수 있습니다";
         } else if (!mediaAllowed()) {
@@ -307,7 +389,7 @@ public class MainActivity extends Activity {
             now = sessions != null ? sessions.read() : MediaAccessService.read();
         }
         boolean playing = now != null && now.playing;
-        put(source, now == null ? "미디어" : (now.source == null ? "미디어" : now.source) + (playing ? " 재생 중" : " 멈춤"));
+        put(source, now == null ? "미디어" : (now.source == null ? "미디어" : now.source) + (playing ? now.live ? "" : " 재생 중" : " 멈춤"));
         put(title, now == null ? empty : now.title == null ? "제목 없음" : now.title);
         put(artist, now == null ? hint : now.artist == null ? "" : now.artist);
         boolean timed = now != null && now.durationMs > 0;
@@ -326,6 +408,11 @@ public class MainActivity extends Activity {
     /** 같은 글자면 다시 그리지 않는다. */
     private static void put(TextView view, String value) {
         if (!value.contentEquals(view.getText())) view.setText(value);
+    }
+
+    private static void put(TextView view, String value, int color) {
+        put(view, value);
+        if (view.getCurrentTextColor() != color) view.setTextColor(color);
     }
 
     /** 차량 기기는 토스트를 안 보여 줄 수 있어 화면 안에 직접 띄운다. */
