@@ -52,6 +52,22 @@ public class LogicTest {
         eq("계속 어긋나면 버림", -1, m.source);
         for (String w : new String[] {"getAutoHoldStatus", "AVH_LAMP", "CF_Avh_Stat", "BRAKE_HOLD"}) eq(w, true, CarNames.HOLD.matcher(w).find());
         for (String w : new String[] {"threshold", "placeholder", "ViewHolder"}) eq(w, false, CarNames.HOLD.matcher(w).find());
+
+        CoverRule r = new CoverRule();
+        eq("첫 곡", true, r.dropFor("가", 0));
+        r.loaded("1", 1000);
+        eq("같은 곡은 유지", false, r.dropFor("가", 1500));
+        eq("곡이 빨리 넘어가도 앞 곡 표지는 버림", true, r.dropFor("나", 2000));
+        r.loaded("2", 3000); r.loaded("2", 7000);
+        eq("같은 표지를 다시 받은 것은 다음 곡 것이 아님", true, r.dropFor("다", 8000));
+        r.loaded("3", 9000); r.loaded("4", 60000);
+        eq("먼저 온 다음 곡 표지는 유지", false, r.dropFor("라", 61000));
+        eq("그다음 곡에서는 버림", true, r.dropFor("마", 61500));
+        r.loaded("5", 100000);
+        eq("늦게 온 표지도 3초 안에 바뀌면 다음 곡 것", false, r.dropFor("바", 101000));
+        r.loaded("6", 200000);
+        eq("오래된 표지는 버림", true, r.dropFor("사", 210000));
+        eq("곡 이름 모름", false, r.dropFor(null, 211000));
         System.out.println(count + "개 중 실패 " + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

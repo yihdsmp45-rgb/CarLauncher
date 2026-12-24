@@ -8,19 +8,21 @@
 Git Bash에서 `./build.sh` → `out/CarLauncher.apk`. Gradle 없이 설치된 안드로이드 SDK(build-tools 36.0.0, platform android-34)와
 Android Studio의 자바만 쓴다. 외부 라이브러리 없음, 안드로이드 4.2(API 17)부터. 서명은 Android Studio 디버그 키(시험용).
 
-## 화면에 나오는 것 (0.2, 12-24)
+## 화면에 나오는 것 (0.3, 12-24)
 
 차 값은 순정 서비스를 이름으로 찾아 읽는다(`CarApi`, `CarData`). **스포티지에서는 아직 확인하지 못했다.** 못 읽으면 `--`로 두고 이유를 [차량 점검]에 보인다.
 
 - 속도: 처음에는 GPS. 달리면서 순정 값 5가지를 GPS와 견줘(`SpeedMatch`) 맞는 것을 찾으면 그 값으로 바꾸고 기억한다. 차에 따라 두 배로 오거나 늘 0인 값이 있어서다
 - 기어 P·R·N·D(`Gear`): 여러 신호가 어긋나거나 속도와 안 맞으면 표시하지 않는다. 주차 브레이크, 연료(%)
 - 곡: 순정 재생기의 위젯 방송(`CarSongs`) → 안 오면 '알림 접근' 방식(5.0부터 MediaSession, 4.4는 RemoteController)
-- 곡 버튼(`CarKeys`): 순정 모드 키(이전·다음), 블루투스·카플레이 전용 재생/정지 → 안 되면 미디어 키. 라디오는 멈춤이 없다
+- 곡 버튼(`CarKeys`): 블루투스·카플레이는 순정 홈과 같은 명령을 재생기에 직접, 나머지는 앞쪽 패널 신호(이전·다음) → 그 길이 없으면 미디어 키. 라디오는 멈춤이 없다.
+  차가 신호를 받고도 무시할 수 있어 3초 뒤 곡이 바뀌었는지 [차량 점검]에 남긴다
+- 앨범 표지(`Covers`, `CoverRule`): 블루투스 곡만. 순정 블루투스가 `/mnt/bt_cover_art`에 약 5초 두는 파일을 읽어 둔다
 - 공조·시트(`Climate`): 상태만 보여 준다. 명령은 보내지 않는다. CAN에도 직접 신호를 보내지 않는다
 - 바로가기: 처음 누르면 열 앱을 고르고, 길게 누르면 바꾼다. 순정 홈은 기기 기본 홈을 연다
 - [차량 점검](`CheckActivity`): 읽은 값과 이유 / 기어·홀드·브레이크 읽기 항목의 바뀐 값(주행 기록, `Recorder`) / 순정 파일에 있는 관련 이름(`CarNames`). 단수와 오토홀드는 알려진 방법이 없어 이 화면으로 찾는다
 
-순정 서비스 번호·방송 이름·키 값은 ccnc-gen5w(MIT, Copyright (c) 2026 Jacob Pantuso)를 참고했다. NEMESIS·HMG-API(AGPL) 등의 코드는 넣지 않았다.
+순정 서비스 번호·방송 이름·키 값은 ccnc-gen5w(MIT, Copyright (c) 2026 Jacob Pantuso)를, 블루투스·카플레이 이전/다음 번호는 Gen5WLauncher(MIT, Copyright (c) 2026 Gen5WLauncher Contributors)를 참고했다. 앨범 표지 폴더는 k8-nowplaying-overlay의 K8 실차 기록에서 알았다(라이선스가 없어 코드는 쓰지 않음). NEMESIS·HMG-API(AGPL) 등의 코드는 넣지 않았다.
 `app/src/main/stubs`는 컴파일에만 쓰는 순정 클래스 모양이다.
 
 ## 시험
@@ -32,6 +34,7 @@ Android Studio의 자바만 쓴다. 외부 라이브러리 없음, 안드로이�
 - 가상 기기 `12.3_Display`(안드로이드 16 Automotive, 1920×720)에서 확인. 이 가상 기기는 앱 창 폭이 고정이라 다른 화면 크기는 시험하지 못했다
 - 안드로이드 4.4.2 가상 기기(구글 `system-images;android-19;default;x86`)에서도 확인: 곡 표시·버튼, 바로가기, 홈, 1920×720·1280×720·800×480.
   이 이미지는 한글 글꼴이 없고(시험 때 따로 얹음) GPS 속도를 노트 그대로 m/s로 넘겨 속도가 1.94배로 나온다. 앱 문제가 아니다
+- `./build.sh test/fakebt FakeBt` → 순정 블루투스 자리에 넣는 시험용 재생기(4.4 가상 기기만). `test/fakebt/lib`는 `/system/framework/com.broadcom.bt.jar`로 넣는다
 - `./build.sh test/oldplayer OldPlayer` → 4.4 방식 시험용 재생 앱
 - 실제 폰·차는 아직 시험하지 못했다
 

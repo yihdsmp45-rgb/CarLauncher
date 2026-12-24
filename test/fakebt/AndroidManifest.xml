@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.android.bluetooth">
+    <application android:label="Fake Bluetooth">
+        <service android:name="com.android.bluetooth.Player" android:exported="true">
+            <intent-filter><action android:name="com.broadcom.bt.avrcp.IBluetoothAvrcpController" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.REMOTE_CARPLAY_SERVICE" /></intent-filter>
+        </service>
+    </application>
+</manifest>

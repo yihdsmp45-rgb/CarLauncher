@@ -25,6 +25,7 @@ final class CarData {
     final Climate climate = new Climate();
     final CarSongs songs;
     final CarKeys keys;
+    final Covers covers = new Covers();
     final Recorder recorder;
     final Speedometer gps;
     final Handler worker;
@@ -146,6 +147,7 @@ final class CarData {
         parkingBrake = b == null || (b != 1 && b != 2) ? null : Boolean.valueOf(b == 2);
         mode = api.read(CarApi.MODE, "getCurrentMode");
         songs.mode = modeNow();
+        covers.poll(songs.bluetoothTitle);
     }
 
     private void speed(CarApi.Reading[] s) {

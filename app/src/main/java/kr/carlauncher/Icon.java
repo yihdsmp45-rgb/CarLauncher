@@ -18,6 +18,8 @@ final class Icon extends View {
             + "C 21 21 20 21 19 21 C 10 21 3 14 3 5 C 3 4 3 3 4 3 Z";
     static final String RADIO = "M 4 8 L 20 8 L 20 20 L 4 20 Z M 6 5 L 17 2 L 17.6 4 L 9 7 L 6 7 Z "
             + "M 7 11 L 7 13 L 17 13 L 17 11 Z M 7 16 L 7 18 L 12 18 L 12 16 Z";
+    static final String NOTE = "M 9 4 L 19 2 L 19 16 C 19 18 17.5 19 16 19 C 14.5 19 13 18.2 13 16.8 C 13 15.3 14.6 14.4 17 14.6 "
+            + "L 17 6.5 L 11 7.7 L 11 19 C 11 21 9.5 22 8 22 C 6.5 22 5 21.2 5 19.8 C 5 18.3 6.6 17.4 9 17.6 Z";
     static final String HOME = "M 3 11 L 12 3 L 21 11 L 21 21 L 15 21 L 15 15 L 9 15 L 9 21 L 3 21 Z";
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

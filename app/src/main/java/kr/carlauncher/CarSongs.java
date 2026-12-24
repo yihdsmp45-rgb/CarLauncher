@@ -27,6 +27,8 @@ final class CarSongs extends BroadcastReceiver {
     volatile int mode = -1;
     /** 점검 화면용: 마지막으로 받은 방송. */
     String last = "아직 없음";
+    /** 지금 블루투스 곡 이름. 표지를 찾는 작업 스레드가 본다. 블루투스가 아니면 null. */
+    volatile String bluetoothTitle;
     int count;
 
     private final Context context;
@@ -96,6 +98,7 @@ final class CarSongs extends BroadcastReceiver {
         } catch (RuntimeException e) { // 이 앱에 없는 형식이 섞인 방송
             last = "읽지 못함";
         }
+        bluetoothTitle = now != null && BT.equals(kind) ? now.title : null;
     }
 
     private void update(String k, Bundle x) {

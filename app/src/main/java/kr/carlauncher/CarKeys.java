@@ -18,6 +18,9 @@ final class CarKeys {
     interface Result { void done(String error); }
 
     private static final int SEEK_UP = 0xe1, SEEK_DOWN = 0xe2, FRONT_PANEL = 1, PLAY_PAUSE = 3;
+    /** 순정 홈의 곡 버튼이 쓰는 번호. 블루투스와 카플레이가 서로 다르다. Gen5WLauncher(MIT)에서 알았다. */
+    private static final int BLUETOOTH_NEXT = 7, BLUETOOTH_PREVIOUS = 8, CARPLAY_NEXT = 1, CARPLAY_PREVIOUS = 2;
+    private static final long EFFECT_MS = 3000;
     private static final Class<?>[] KEY = {int.class, int.class, int.class, int.class, int.class, boolean.class};
     private static final String AVRCP = "com.broadcom.bt.avrcp.IBluetoothAvrcpController";
 
@@ -27,14 +30,31 @@ final class CarKeys {
     private final Context context;
     private final CarData car;
     private final Handler screen = new Handler(Looper.getMainLooper());
+    // 아래 둘은 화면 스레드에서만
+    private Runnable check;
+    private String before = "";
 
     CarKeys(Context context, CarData car) {
         this.context = context;
         this.car = car;
     }
 
-    /** 이전·다음. 핸들이나 앞쪽 패널의 곡 버튼과 같은 신호라 라디오에서는 방송을 바꾼다. */
-    void seek(boolean next, Result result) {
+    /** 이전·다음. 블루투스와 카플레이는 앞쪽 패널 신호를 듣지 않을 수 있어 곧바로 보내고, 그 길이 없을 때만 패널 신호로 보낸다. */
+    void skip(boolean next, Result result) {
+        before = songNow();
+        Result orSeek = error -> { if (error == null) result.done(null); else seek(next, result); };
+        String name = next ? "다음 곡" : "이전 곡";
+        if (car.songs.isBluetooth()) bluetooth(next ? BLUETOOTH_NEXT : BLUETOOTH_PREVIOUS, name, orSeek);
+        else if (car.songs.isCarPlay()) carPlay(next ? CARPLAY_NEXT : CARPLAY_PREVIOUS, name, orSeek);
+        else seek(next, result);
+    }
+
+    void bluetoothPlayPause(Result result) { before = songNow(); bluetooth(PLAY_PAUSE, "재생/정지", result); }
+
+    void carPlayPlayPause(Result result) { before = songNow(); carPlay(PLAY_PAUSE, "재생/정지", result); }
+
+    /** 앞쪽 패널의 곡 버튼과 같은 신호라 라디오에서는 방송을 바꾼다. */
+    private void seek(boolean next, Result result) {
         car.worker.post(() -> {
             int key = next ? SEEK_UP : SEEK_DOWN;
             String error = null;
@@ -42,12 +62,12 @@ final class CarKeys {
                 CarApi.Reading r = car.api.call(CarApi.MODE, "handleKeyForService", KEY, action, key, 0, FRONT_PANEL, 0, false);
                 if (r.value == null && !"값 없음".equals(r.error)) error = r.error; // 돌려주는 값이 없는 것은 정상
             }
-            finish(next ? "다음 곡" : "이전 곡", error, result);
+            finish((next ? "다음 곡" : "이전 곡") + "(패널)", error, result);
         });
     }
 
-    void bluetoothPlayPause(Result result) {
-        send(new Intent(AVRCP).setPackage("com.android.bluetooth"), "블루투스 재생/정지", binder -> {
+    private void bluetooth(int command, String name, Result result) {
+        send(new Intent(AVRCP).setPackage("com.android.bluetooth"), name + "(블루투스)", binder -> {
             ClassLoader loader = CarKeys.class.getClassLoader();
             try {
                 Class.forName(AVRCP, false, loader);
@@ -55,16 +75,16 @@ final class CarKeys {
                 loader = CarApi.open(context, "/system/framework/com.broadcom.bt.jar");
             }
             Object service = Class.forName(AVRCP + "$Stub", true, loader).getMethod("asInterface", IBinder.class).invoke(null, binder);
-            Class.forName(AVRCP, true, loader).getMethod("sendBTAudioCommand", int.class, int.class).invoke(service, PLAY_PAUSE, 0);
+            Class.forName(AVRCP, true, loader).getMethod("sendBTAudioCommand", int.class, int.class).invoke(service, command, 0);
         }, result);
     }
 
-    void carPlayPlayPause(Result result) {
-        send(new Intent("android.intent.action.REMOTE_CARPLAY_SERVICE").setPackage("com.daudio.app.dipo"), "카플레이 재생/정지", binder -> {
+    private void carPlay(int command, String name, Result result) {
+        send(new Intent("android.intent.action.REMOTE_CARPLAY_SERVICE").setPackage("com.daudio.app.dipo"), name + "(카플레이)", binder -> {
             Parcel in = Parcel.obtain(), out = Parcel.obtain();
             try {
                 in.writeInterfaceToken("com.hkmc.remote.media.IRemoteCarPlayService");
-                in.writeInt(PLAY_PAUSE);
+                in.writeInt(command);
                 in.writeInt(0);
                 binder.transact(1, in, out, 0);
                 out.readException();
@@ -121,6 +141,22 @@ final class CarKeys {
 
     private void finish(String name, String error, Result result) {
         last = name + " " + (error == null ? "보냄" : error);
-        screen.post(() -> result.done(error));
+        screen.post(() -> {
+            if (error == null) watch(name);
+            result.done(error);
+        });
+    }
+
+    /** 차가 신호를 받고도 무시할 수 있어 잠시 뒤 곡이 정말 바뀌었는지 점검 화면에 남긴다. */
+    private void watch(String name) {
+        String pressed = before; // 차가 빨리 답하면 지금은 이미 바뀐 뒤라 누른 순간의 곡과 견준다
+        if (check != null) screen.removeCallbacks(check);
+        check = () -> last = name + " → " + (pressed.equals(songNow()) ? "그대로" : "바뀜");
+        screen.postDelayed(check, EFFECT_MS);
+    }
+
+    private String songNow() {
+        NowPlaying n = car.songs.read();
+        return n == null ? "" : n.title + "\n" + n.artist + "\n" + n.playing;
     }
 }

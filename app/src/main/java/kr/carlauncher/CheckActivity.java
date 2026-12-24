@@ -151,7 +151,7 @@ public class CheckActivity extends Activity {
 
     /** 이름, 값, 읽혔으면 표시. */
     private List<String[]> values() {
-        summary.setText("초록은 읽힌 값, 회색은 안 읽힌 이유입니다. 이 화면을 사진으로 찍어 주세요.");
+        summary.setText("초록은 읽힌 값, 회색은 안 읽힌 이유입니다. 이 화면을 사진으로 찍어 주세요. (안드로이드 " + Build.VERSION.RELEASE + " · " + root.getWidth() + "×" + root.getHeight() + ")");
         List<String[]> rows = new ArrayList<>();
         CarApi.Reading[] s = car.speeds;
         for (int i = 0; i < CarData.SPEED_NAMES.length; i++) row(rows, "속도 · " + CarData.SPEED_NAMES[i], i < s.length ? s[i] : null);
@@ -174,8 +174,8 @@ public class CheckActivity extends Activity {
         row(rows, "시트 · 조수석", car.passengerSeat);
         row(rows, "소리 나는 곳", car.mode);
         row(rows, "곡 알림", car.songs.last + (car.songs.count > 0 ? " · " + car.songs.count + "번" : ""), car.songs.count > 0);
-        row(rows, "마지막 곡 버튼", car.keys.last, car.keys.last.endsWith("보냄"));
-        row(rows, "내비", "안드로이드 " + Build.VERSION.RELEASE + " · " + root.getWidth() + "×" + root.getHeight(), true);
+        row(rows, "마지막 곡 버튼", car.keys.last, car.keys.last.endsWith("바뀜"));
+        row(rows, "앨범 표지", car.covers.state, car.covers.state.startsWith("받음"));
         return rows;
     }
 

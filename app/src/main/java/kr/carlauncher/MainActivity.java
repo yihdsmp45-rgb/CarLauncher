@@ -5,6 +5,7 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
     private final TextView[] gears = new TextView[GEARS.length()];
     private Bar progress, fuelBar;
     private Icon playIcon;
+    private CoverView cover;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -171,12 +173,19 @@ public class MainActivity extends Activity {
 
     private View media(Ui ui) {
         LinearLayout p = ui.panel(true, 32, 28);
+        LinearLayout head = ui.box(false), words = ui.box(true);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        cover = new CoverView(ui);
+        cover.setOnClickListener(v -> askMediaAccess());
+        head.addView(cover, ui.at(168, 168, 0));
+        head.addView(words, ui.left(ui.at(0, Ui.WRAP, 1), 28));
+        p.addView(head, ui.at(Ui.FILL, Ui.WRAP, 0));
         source = ui.text("", 30, Ui.DIM, false);
-        p.addView(source, ui.at(Ui.FILL, Ui.WRAP, 0));
+        words.addView(source, ui.at(Ui.FILL, Ui.WRAP, 0));
         title = ui.text("", 54, Ui.TEXT, true);
-        p.addView(title, ui.top(ui.at(Ui.FILL, Ui.WRAP, 0), 12));
+        words.addView(title, ui.top(ui.at(Ui.FILL, Ui.WRAP, 0), 12));
         artist = ui.text("", 30, Ui.DIM, false);
-        p.addView(artist, ui.top(ui.at(Ui.FILL, Ui.WRAP, 0), 10));
+        words.addView(artist, ui.top(ui.at(Ui.FILL, Ui.WRAP, 0), 10));
         source.setOnClickListener(v -> askMediaAccess());
         title.setOnClickListener(v -> askMediaAccess());
         artist.setOnClickListener(v -> askMediaAccess());
@@ -300,7 +309,7 @@ public class MainActivity extends Activity {
             handler.postDelayed(car.songs::ask, 400);
             handler.postDelayed(car.songs::ask, 1500);
         };
-        if (action != MediaKeys.PLAY_PAUSE) car.keys.seek(action == MediaKeys.NEXT, result);
+        if (action != MediaKeys.PLAY_PAUSE) car.keys.skip(action == MediaKeys.NEXT, result);
         else if (car.songs.isRadio()) say("라디오는 여기서 멈출 수 없습니다. 이전·다음으로 방송을 바꿉니다.");
         else if (car.songs.isBluetooth()) car.keys.bluetoothPlayPause(result);
         else if (car.songs.isCarPlay()) car.keys.carPlayPlayPause(result);
@@ -376,9 +385,11 @@ public class MainActivity extends Activity {
 
     private void refreshMedia() {
         NowPlaying now = car.songs.read();
+        Bitmap art = null;
         String empty = "재생 중인 곡이 없습니다", hint = "";
         if (now != null) {
             // 순정 재생기가 알려 준 곡
+            if (car.songs.isBluetooth()) art = car.covers.bitmap;
         } else if (Build.VERSION.SDK_INT < 19) {
             empty = "곡 정보를 읽을 수 없습니다";
             hint = "아래 버튼은 사용할 수 있습니다";
@@ -388,6 +399,7 @@ public class MainActivity extends Activity {
         } else {
             now = sessions != null ? sessions.read() : MediaAccessService.read();
         }
+        cover.set(art);
         boolean playing = now != null && now.playing;
         put(source, now == null ? "미디어" : (now.source == null ? "미디어" : now.source) + (playing ? now.live ? "" : " 재생 중" : " 멈춤"));
         put(title, now == null ? empty : now.title == null ? "제목 없음" : now.title);
