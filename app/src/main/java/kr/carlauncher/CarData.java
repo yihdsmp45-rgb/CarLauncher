@@ -32,8 +32,9 @@ final class CarData {
 
     /** 점검 화면용: 읽은 그대로. */
     volatile CarApi.Reading[] speeds = new CarApi.Reading[0];
-    volatile CarApi.Reading hscanFuel, tmuFuel, gearRaw, gearPark, gearNeutral, systemBrake, bcmBrake, driverSeat, passengerSeat, mode;
+    volatile CarApi.Reading hscanFuel, tmuFuel, gearRaw, gearPark, gearNeutral, systemBrake, bcmBrake, driverSeat, passengerSeat, mode, battery12;
     volatile int fuel = -1;          // %, 모르면 -1
+    volatile int battery = -1;       // 12V 배터리 %, 모르면 -1
     volatile char gear;              // P R N D, 모르면 0
     volatile Boolean parkingBrake;   // 모르면 null
 
@@ -181,6 +182,8 @@ final class CarData {
         tmuFuel = api.read(CarApi.TMU, "getFuelTankRatio");
         int f = percent(hscanFuel);
         fuel = f >= 0 ? f : percent(tmuFuel);
+        battery12 = api.read(CarApi.HSCAN, "getBatSoc");
+        battery = percent(battery12);
         bcmBrake = api.read(CarApi.BCM, "getEpbStatus");
         driverSeat = seat("getFrontSeatHeat_DrvState", "getDrvSeatHeatState");
         passengerSeat = seat("getFrontSeatHeat_AstState", "getAstSeatHeatState");

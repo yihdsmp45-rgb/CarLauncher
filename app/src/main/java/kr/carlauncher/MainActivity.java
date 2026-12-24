@@ -45,8 +45,8 @@ public class MainActivity extends Activity {
     private MediaSessions sessions; // 안드로이드 5.0 미만이면 null
     private boolean askedLocation;
 
-    private TextView speed, speedNote, source, title, artist, elapsed, duration, clock, date, notice, fuel, brake;
-    private TextView driverTemp, driverSeat, ac, fan, auto, passengerSeat, passengerTemp, check;
+    private TextView speed, speedNote, source, title, artist, elapsed, duration, clock, date, outside, notice, fuel, brake;
+    private TextView driverTemp, driverSeat, ac, fan, auto, passengerSeat, passengerTemp, battery, check;
     private final TextView[] gears = new TextView[GEARS.length()];
     private Bar progress, fuelBar;
     private Icon playIcon;
@@ -224,11 +224,18 @@ public class MainActivity extends Activity {
         LinearLayout now = ui.box(false);
         now.setGravity(Gravity.BOTTOM);
         clock = ui.text("", 84, Ui.TEXT, true);
+        // 시계 옆 두 줄: 바깥 온도, 날짜. 오른쪽 끝을 맞춘다
+        LinearLayout beside = ui.box(true);
+        beside.setPadding(0, 0, 0, ui.px(12));
+        outside = ui.text("", 28, Ui.OFF, false);
+        outside.setGravity(Gravity.RIGHT);
         date = ui.text("", 28, Ui.DIM, false);
-        date.setPadding(0, 0, 0, ui.px(12));
+        date.setGravity(Gravity.RIGHT);
+        beside.addView(outside, ui.at(Ui.FILL, Ui.WRAP, 0));
+        beside.addView(date, ui.top(ui.at(Ui.FILL, Ui.WRAP, 0), 8));
         now.addView(clock, ui.at(Ui.WRAP, Ui.WRAP, 0));
         now.addView(ui.space(), ui.at(0, 1, 1));
-        now.addView(date, ui.at(Ui.WRAP, Ui.WRAP, 0));
+        now.addView(beside, ui.at(Ui.WRAP, Ui.WRAP, 0));
         p.addView(now, ui.at(Ui.FILL, Ui.WRAP, 0));
         p.addView(ui.space(), ui.at(Ui.FILL, 0, 1));
         LinearLayout one = ui.box(false), two = ui.box(false);
@@ -264,6 +271,7 @@ public class MainActivity extends Activity {
         auto = tile(ui, p, "자동");
         passengerSeat = tile(ui, p, "조수석 시트");
         passengerTemp = tile(ui, p, "조수석 온도");
+        battery = tile(ui, p, "12V 배터리");
         LinearLayout key = ui.key(Ui.KEY, Ui.KEY_DOWN, "차량 점검");
         check = ui.text("", 32, Ui.TEXT, false);
         key.addView(check, ui.at(Ui.WRAP, Ui.WRAP, 0));
@@ -349,6 +357,10 @@ public class MainActivity extends Activity {
         int left = car.fuel;
         put(fuel, left < 0 ? UNKNOWN : left + "%", left < 0 ? Ui.OFF : Ui.TEXT);
         fuelBar.set(Math.max(0, left) / 100f);
+        float out = car.climate.outside;
+        put(outside, Float.isNaN(out) ? "바깥 " + UNKNOWN : "바깥 " + Math.round(out * 10) / 10f + "°", Float.isNaN(out) ? Ui.OFF : Ui.TEXT);
+        int charge = car.battery;
+        put(battery, charge < 0 ? UNKNOWN : charge + "%", charge < 0 ? Ui.OFF : Ui.TEXT);
         refreshClimate();
         put(check, car.recorder.recording ? "기록 중" : "차량 점검", car.recorder.recording ? Ui.AMBER : Ui.TEXT);
         refreshMedia();

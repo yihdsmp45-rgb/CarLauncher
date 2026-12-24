@@ -3,53 +3,102 @@ package kr.carlauncher;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
-import java.lang.reflect.Field;
-import java.util.Locale;
+import android.os.Parcelable;
 
 /**
- * 공조의 지금 상태. 순정 서비스에 알림만 신청하고 명령은 보내지 않는다.
- * 서비스 번호와 값의 자리는 ccnc-gen5w(MIT, Copyright (c) 2026 Jacob Pantuso)의 DatcSource를 참고했다.
+ * 공조의 지금 상태와 바깥 온도. 순정 서비스에 알림만 신청하고 명령은 보내지 않는다.
+ * 값은 순정 클래스의 이름으로 읽고, 이름이 없는 차에서만 알려진 번호와 자리로 읽는다.
+ * 알려진 번호와 자리는 ccnc-gen5w(MIT, Copyright (c) 2026 Jacob Pantuso)의 DatcSource를 참고했다.
  */
 final class Climate {
-    private static final String SERVICE = "com.hkmc.micom.datc", TYPE = "com.hkmc.datc.IDATCService", LISTENER = "com.hkmc.datc.IDATCListener";
-    private static final int ADD = 1, REMOVE = 2, TEMPERATURE = 1, STATUS = 3;
+    private static final String SERVICE = "com.hkmc.micom.datc", TYPE = "com.hkmc.datc.IDATCService", LISTENER = "com.hkmc.datc.IDATCListener",
+            STATUS = "com.hkmc.datc.DatcStatus";
 
     volatile String state = "연결 전";
     /** 상태 알림이 온 뒤에만 뜻이 있다. */
     volatile boolean known, on, ac, auto;
     volatile int fan;
-    volatile float driver = Float.NaN, passenger = Float.NaN;
+    volatile float driver = Float.NaN, passenger = Float.NaN, outside = Float.NaN;
+    /** 점검 화면용: 바깥 온도를 못 읽은 이유. */
+    volatile String outsideError = "알림 전";
 
     private IBinder service;
+    private int remove;
+    private volatile int temperature, status;
 
     private final Binder listener = new Binder() {
         @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws android.os.RemoteException {
-            if (code == TEMPERATURE) {
+            if (code != temperature && code != status) return super.onTransact(code, in, out, flags);
+            try {
                 in.enforceInterface(LISTENER);
-                float[] f = new float[3]; // 운전석 °C, 운전석 °F, 조수석 °C
-                for (int i = 0; i < 3; i++) { f[i] = in.readFloat(); in.readInt(); }
-                driver = sane(f[0]);
-                passenger = sane(f[2]);
-                return true;
+                if (code == temperature) temperatures(in);
+                else status(in);
+            } catch (Throwable e) {
+                // 모양이 다른 알림이다. 오류를 돌려주면 순정 서비스가 받게 되므로 여기서 버린다
             }
-            if (code == STATUS) {
-                in.enforceInterface(LISTENER);
-                int[] s = new int[in.dataAvail() / 4];
-                for (int i = 0; i < s.length; i++) s[i] = in.readInt();
-                status(s);
-                return true;
-            }
-            return super.onTransact(code, in, out, flags);
+            return true;
         }
     };
 
-    private void status(int[] s) {
-        if (s.length < 61 || s[0] == 0 || s[7] < 0 || s[7] > 2) return;
-        on = s[7] == 1;
-        ac = s[3] == 1;
-        auto = s[6] == 1;
-        fan = s[14] >= 2 && s[14] <= 9 ? s[14] - 1 : 0;
+    private void temperatures(Parcel in) {
+        float[] t = new float[3]; // 운전석 °C, 운전석 °F, 조수석 °C
+        for (int i = 0; i < 3; i++) { t[i] = in.readFloat(); in.readInt(); }
+        driver = sane(t[0]);
+        passenger = sane(t[2]);
+    }
+
+    private void status(Parcel in) {
+        int start = in.dataPosition();
+        if (in.readInt() == 0) return; // 빈 알림
+        Integer op = null, cool = null, automatic = null, blower = null;
+        try {
+            Class<?> type = Class.forName(STATUS);
+            Object s = ((Parcelable.Creator<?>) type.getField("CREATOR").get(null)).createFromParcel(in);
+            op = whole(type, s, "getOperationStatus");
+            cool = whole(type, s, "getAirconOnOff");
+            automatic = whole(type, s, "getAuto");
+            blower = whole(type, s, "getMainBlowerLevel");
+            outside = Outside.celsius(number(type, s, "getAmbientTempC"), whole(type, s, "getAmbientTempStateC"),
+                    number(type, s, "getAmbientTempF"), whole(type, s, "getAmbientTempStateF"));
+            outsideError = "값 없음";
+        } catch (Throwable e) {
+            outside = Float.NaN;
+            outsideError = CarApi.reason(e);
+        }
+        if (op == null || cool == null || automatic == null || blower == null) {
+            in.setDataPosition(start);
+            int[] s = new int[in.dataAvail() / 4];
+            for (int i = 0; i < s.length; i++) s[i] = in.readInt();
+            if (s.length < 61) return;
+            op = s[7];
+            cool = s[3];
+            automatic = s[6];
+            blower = s[14];
+        }
+        if (op < 0 || op > 2) return;
+        on = op == 1;
+        ac = cool == 1;
+        auto = automatic == 1;
+        fan = blower >= 2 && blower <= 9 ? blower - 1 : 0;
         known = true;
+    }
+
+    private static Integer whole(Class<?> type, Object status, String method) {
+        Object v = get(type, status, method);
+        return v instanceof Integer ? (Integer) v : null;
+    }
+
+    private static Float number(Class<?> type, Object status, String method) {
+        Object v = get(type, status, method);
+        return v instanceof Number ? Float.valueOf(((Number) v).floatValue()) : null;
+    }
+
+    private static Object get(Class<?> type, Object status, String method) {
+        try {
+            return type.getMethod(method).invoke(status);
+        } catch (Exception e) {
+            return null; // 이 차의 순정 클래스에 없는 항목
+        }
     }
 
     private static float sane(float t) { return t > -40 && t < 60 ? t : Float.NaN; }
@@ -61,19 +110,33 @@ final class Climate {
         try {
             IBinder found = Services.find(SERVICE);
             if (found == null) { state = "서비스 없음"; return; }
-            if (!numbered(ADD) || !numbered(REMOVE)) { state = "번호가 다름"; return; }
-            send(found, ADD);
+            Class<?> stub = Class.forName(TYPE + "$Stub");
+            int add = Codes.of(stub, "registerDATCListener", 1);
+            remove = Codes.of(stub, "unregisterDATCListener", 2);
+            if (add == Codes.NONE || remove == Codes.NONE) { state = "신청 이름 없음"; return; }
+            temperature = heard("onTemperatureInformation", 1);
+            status = heard("onDatcStatus", 3);
+            send(found, add);
             service = found;
-            state = "연결됨";
+            state = "연결됨 (" + add + "·" + remove + " / " + temperature + "·" + status + ")";
         } catch (Throwable e) {
             state = CarApi.reason(e);
+        }
+    }
+
+    /** 받을 알림의 번호. 순정 클래스가 안 보이면 알려진 번호로 받는다. */
+    private static int heard(String name, int usual) {
+        try {
+            return Codes.of(Class.forName(LISTENER + "$Stub"), name, usual);
+        } catch (Throwable e) {
+            return usual;
         }
     }
 
     void disconnect() {
         if (service == null) return;
         try {
-            send(service, REMOVE);
+            send(service, remove);
         } catch (Throwable e) {
             // 서비스가 먼저 끝난 경우
         }
@@ -83,7 +146,8 @@ final class Climate {
     private void forget() {
         service = null;
         known = false;
-        driver = passenger = Float.NaN;
+        driver = passenger = outside = Float.NaN;
+        outsideError = "알림 전";
         state = "연결 전";
     }
 
@@ -98,23 +162,6 @@ final class Climate {
         } finally {
             in.recycle();
             out.recycle();
-        }
-    }
-
-    /** 이 차에서도 그 번호가 알림 신청·해제인지. 펌웨어마다 번호가 달라 다른 기능을 부르지 않게 먼저 확인한다. */
-    private static boolean numbered(int code) {
-        try {
-            boolean any = false;
-            for (Field f : Class.forName(TYPE + "$Stub").getDeclaredFields()) {
-                if (!f.getName().startsWith("TRANSACTION_")) continue;
-                any = true;
-                f.setAccessible(true);
-                String name = f.getName().toLowerCase(Locale.US);
-                if (f.getInt(null) == code) return name.contains("listener") || name.contains("regist") || name.contains("callback");
-            }
-            return !any;
-        } catch (Throwable e) {
-            return false;
         }
     }
 }

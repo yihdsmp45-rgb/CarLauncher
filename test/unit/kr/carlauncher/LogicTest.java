@@ -7,6 +7,7 @@ public class LogicTest {
         count++;
         if (!expected.equals(got)) { failed++; System.out.println("실패 " + what + ": " + expected + " 기대, " + got); }
     }
+    static class Moved { static final int TRANSACTION_onDatcStatus = 9, TRANSACTION_onTemperatureInformation = 4; }
     static char gear(Integer micom, Integer raw, Boolean p, Boolean n, int kmh) { char c = Gear.of(micom, raw, p, n, kmh); return c == 0 ? '-' : c; }
 
     /** 20→60→20으로 천천히 달리며 견준다. */
@@ -68,6 +69,19 @@ public class LogicTest {
         r.loaded("6", 200000);
         eq("오래된 표지는 버림", true, r.dropFor("사", 210000));
         eq("곡 이름 모름", false, r.dropFor(null, 211000));
+
+        eq("이름으로 찾은 번호", 9, Codes.of(Moved.class, "onDatcStatus", 3));
+        eq("이름이 없으면 안 씀", Codes.NONE, Codes.of(Moved.class, "onDatc", 3));
+        eq("번호표가 지워진 차", 3, Codes.of(Object.class, "onDatcStatus", 3));
+        eq("섭씨 차", 7.5f, Outside.celsius(7.5f, 0, -40f, 0));
+        eq("섭씨 차 영하", -12f, Outside.celsius(-12f, 0, -40f, 255));
+        eq("0도", 0f, Outside.celsius(0f, 0, -40f, 0));
+        eq("화씨 차", 25f, Outside.celsius(-40f, 255, 77f, 0));
+        eq("아직 값 없음", Float.NaN, Outside.celsius(-40f, 0, -40f, 0));
+        eq("못 쓰는 값", Float.NaN, Outside.celsius(20f, 255, 68f, 255));
+        eq("상태 항목이 없는 차", 20f, Outside.celsius(20f, null, null, null));
+        eq("항목이 모두 없음", Float.NaN, Outside.celsius(null, null, null, null));
+        eq("터무니없는 값", Float.NaN, Outside.celsius(87.5f, 0, 400f, 0));
         System.out.println(count + "개 중 실패 " + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

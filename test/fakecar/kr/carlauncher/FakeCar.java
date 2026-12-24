@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * 시험용 차. adb로 값을 바꾼다: adb shell am broadcast -a fake --es gear 5 --es speed 62
- * 키: speed fuel gear park neutral epb seat seat2 mode avh op ac auto fan t1 t2 blocked micom
+ * 키: speed fuel gear park neutral epb seat seat2 mode avh op ac auto fan t1 t2 out outstate outf bat blocked micom
  */
 public class FakeCar extends BroadcastReceiver {
     static final Map<String, String> V = new HashMap<>();
@@ -16,7 +16,7 @@ public class FakeCar extends BroadcastReceiver {
     static final Binder ALIVE = new Binder();
     public static VehicleInfoListener gearListener;
     static boolean on;
-    static { for (String s : "speed=0 fuel=62 gear=0 park=1 neutral=0 epb=2 seat=7 seat2=4 mode=54 avh=0 op=1 ac=1 auto=0 fan=3 t1=22 t2=23.5 blocked=0".split(" ")) V.put(s.split("=")[0], s.split("=")[1]); }
+    static { for (String s : "speed=0 fuel=62 gear=0 park=1 neutral=0 epb=2 seat=7 seat2=4 mode=54 avh=0 op=1 ac=1 auto=0 fan=3 t1=22 t2=23.5 out=-3.5 outstate=0 outf=-40 bat=82 blocked=0".split(" ")) V.put(s.split("=")[0], s.split("=")[1]); }
 
     public static void listen(Context c) {
         if (on) return;
@@ -38,14 +38,14 @@ public class FakeCar extends BroadcastReceiver {
     static void tell(IBinder l) {
         Parcel p = Parcel.obtain();
         p.writeInterfaceToken("com.hkmc.datc.IDATCListener");
-        int[] s = new int[80];
-        s[0] = 1; s[7] = i0("op"); s[3] = i0("ac"); s[6] = i0("auto"); s[14] = i0("fan") == 0 ? 0 : i0("fan") + 1;
-        for (int v : s) p.writeInt(v);
+        p.writeInt(1);
+        new com.hkmc.datc.DatcStatus(i0("op"), i0("ac"), i0("auto"), i0("fan") == 0 ? 0 : i0("fan") + 1,
+                Float.parseFloat(V.get("out")), i0("outstate"), Float.parseFloat(V.get("outf")), 0).writeToParcel(p, 0);
         Parcel t = Parcel.obtain();
         t.writeInterfaceToken("com.hkmc.datc.IDATCListener");
         float a = Float.parseFloat(V.get("t1")), b = Float.parseFloat(V.get("t2"));
         for (float v : new float[] {a, 0, b, 0, 0, 0, 0}) { t.writeFloat(v); t.writeInt(0); }
-        try { l.transact(3, p, null, IBinder.FLAG_ONEWAY); l.transact(1, t, null, IBinder.FLAG_ONEWAY); } catch (RemoteException e) { }
+        try { l.transact(9, p, null, IBinder.FLAG_ONEWAY); l.transact(4, t, null, IBinder.FLAG_ONEWAY); } catch (RemoteException e) { }
         p.recycle(); t.recycle();
     }
 
@@ -54,7 +54,8 @@ public class FakeCar extends BroadcastReceiver {
             in.enforceInterface("com.hkmc.datc.IDATCService");
             IBinder l = in.readStrongBinder();
             android.util.Log.i("FakeCar", "datc " + code);
-            if (code == 1) { LISTENERS.put("a", l); new Handler(Looper.getMainLooper()).post(() -> tell(l)); } else LISTENERS.clear();
+            if (code == 1) throw new IllegalStateException("공조 명령을 부르면 안 됨");
+            if (code == 5) { LISTENERS.put("a", l); new Handler(Looper.getMainLooper()).post(() -> tell(l)); } else LISTENERS.clear();
             out.writeNoException();
             return true;
         }

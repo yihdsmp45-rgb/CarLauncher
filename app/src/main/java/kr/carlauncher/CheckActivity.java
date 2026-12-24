@@ -17,7 +17,7 @@ import java.util.List;
 /** 차량 점검: 무엇이 읽히고 막히는지 한눈에. 노트북 없이 화면 사진만 찍어 오면 되게 만든다. */
 public class CheckActivity extends Activity {
     private static final int VALUES = 0, CHANGES = 1, NAMES = 2;
-    private static final int COLUMNS = 2, LINES = 12;
+    private static final int COLUMNS = 2, LINES = 14;
     private static final long TICK_MS = 500;
 
     private static volatile List<String> names; // 순정 파일에서 찾은 이름. 오래 걸려 한 번만 찾는다
@@ -170,6 +170,8 @@ public class CheckActivity extends Activity {
         row(rows, "공조 연결", c.state, c.known);
         row(rows, "공조 값", !c.known ? "알림 전" : (c.on ? "켜짐" : "꺼짐") + " A/C " + (c.ac ? 1 : 0) + " 자동 " + (c.auto ? 1 : 0) + " 바람 " + c.fan, c.known);
         row(rows, "온도 운전석/조수석", Float.isNaN(c.driver) ? "알림 전" : c.driver + " / " + c.passenger, !Float.isNaN(c.driver));
+        row(rows, "바깥 온도", Float.isNaN(c.outside) ? c.outsideError : Math.round(c.outside * 10) / 10f + "", !Float.isNaN(c.outside));
+        row(rows, "12V 배터리", car.battery12);
         row(rows, "시트 · 운전석", car.driverSeat);
         row(rows, "시트 · 조수석", car.passengerSeat);
         row(rows, "소리 나는 곳", car.mode);
