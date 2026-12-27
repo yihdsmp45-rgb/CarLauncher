@@ -37,6 +37,11 @@ final class Recorder {
     /** 화면이 읽는 복사본. 값이 바뀐 항목이 먼저. */
     volatile List<Item> items = Collections.emptyList();
 
+    interface Change { void on(String item, String value); }
+
+    /** 기록 중에 바뀐 값을 바로 넘겨받는다. */
+    Change onChange;
+
     private final CarApi api;
     private final SharedPreferences saved;
     private final TreeMap<String, Item> found = new TreeMap<>();
@@ -80,6 +85,7 @@ final class Recorder {
             i.history += "→" + next;
             while (i.history.length() > LONGEST && i.history.indexOf('→') >= 0) i.history = i.history.substring(i.history.indexOf('→') + 1);
             i.changes++;
+            if (recording && onChange != null) onChange.on(i.target + "." + i.method, next);
             dirty = true;
         }
         publish();

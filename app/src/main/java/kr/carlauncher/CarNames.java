@@ -25,6 +25,24 @@ final class CarNames {
     private static final Pattern OTHER = Pattern.compile("(?i:gear)|TCU|Tcu|EPB|Epb|(?i:shift_?(lever|pos|ind))");
     private static final int MAX = 400;
 
+    /** 찾은 이름. 아직이면 null. 오래 걸려 한 번만 찾는다. */
+    static volatile List<String> found;
+    private static boolean scanning;
+
+    static synchronized void start() {
+        if (found != null || scanning) return;
+        scanning = true;
+        new Thread(() -> {
+            List<String> names;
+            try {
+                names = scan();
+            } catch (RuntimeException e) {
+                names = Collections.singletonList("찾는 중 오류 " + e.getClass().getSimpleName());
+            }
+            found = names;
+        }).start();
+    }
+
     /** 순정 라이브러리 파일들. 다른 기기에서는 비어 있다. */
     static List<File> jars() {
         List<File> found = new ArrayList<>();

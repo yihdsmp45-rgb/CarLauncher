@@ -12,7 +12,7 @@ W=build/$NAME; rm -rf "$W"; mkdir -p "$W/classes" "$W/dex" "$W/gen" "$W/src" "$W
 cp -r "$SRC/java/." "$W/src"; if [ -n "$OVERLAY" ]; then cp -r "$OVERLAY/." "$W/src"; fi
 RES=(); if [ -d "$SRC/res" ]; then "$BT/aapt2" compile --dir "$SRC/res" -o "$W/res.zip"; RES=("$W/res.zip"); fi
 "$BT/aapt2" link -o "$W/base.apk" -I "$JAR" --manifest "$SRC/AndroidManifest.xml" --java "$W/gen" \
-  --min-sdk-version 17 --target-sdk-version 34 --version-code 4 --version-name 0.4 "${RES[@]}"
+  --min-sdk-version 17 --target-sdk-version 34 --version-code 6 --version-name 0.6 "${RES[@]}"
 # 차에만 있는 순정 클래스의 모양. 컴파일에만 쓰고 APK에는 넣지 않는다
 if [ -d "$SRC/stubs" ]; then "$JAVA_HOME/bin/javac" -nowarn --release 8 -Xlint:-options -encoding UTF-8 -d "$W/stubs" $(find "$SRC/stubs" -name '*.java'); fi
 "$JAVA_HOME/bin/javac" -nowarn -encoding UTF-8 --release 8 -Xlint:-options -cp "$JAR;$W/stubs" -d "$W/classes" $(find "$W/src" "$W/gen" -name '*.java')

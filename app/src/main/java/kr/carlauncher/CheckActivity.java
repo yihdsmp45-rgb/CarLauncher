@@ -11,7 +11,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /** 차량 점검: 무엇이 읽히고 막히는지 한눈에. 노트북 없이 화면 사진만 찍어 오면 되게 만든다. */
@@ -19,9 +18,6 @@ public class CheckActivity extends Activity {
     private static final int VALUES = 0, CHANGES = 1, NAMES = 2;
     private static final int COLUMNS = 2, LINES = 14;
     private static final long TICK_MS = 500;
-
-    private static volatile List<String> names; // 순정 파일에서 찾은 이름. 오래 걸려 한 번만 찾는다
-    private static volatile boolean scanning;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -84,8 +80,7 @@ public class CheckActivity extends Activity {
         top.addView(ui.space(), ui.at(0, 1, 1));
         clear = (View) button(ui, top, "지우기", 170, true, () -> car.worker.post(car.recorder::clear)).getParent();
         record = button(ui, top, "", 250, true, () -> {
-            car.recorder.recording = !car.recorder.recording;
-            car.wake();
+            car.record(!car.recorder.recording);
             refresh();
         });
         page = button(ui, top, "", 210, true, () -> { first += COLUMNS * LINES; refresh(); });
@@ -152,40 +147,8 @@ public class CheckActivity extends Activity {
     /** 이름, 값, 읽혔으면 표시. */
     private List<String[]> values() {
         summary.setText("초록은 읽힌 값, 회색은 안 읽힌 이유입니다. 이 화면을 사진으로 찍어 주세요. (안드로이드 " + Build.VERSION.RELEASE + " · " + root.getWidth() + "×" + root.getHeight() + ")");
-        List<String[]> rows = new ArrayList<>();
-        CarApi.Reading[] s = car.speeds;
-        for (int i = 0; i < CarData.SPEED_NAMES.length; i++) row(rows, "속도 · " + CarData.SPEED_NAMES[i], i < s.length ? s[i] : null);
-        int g = car.gps.kmh();
-        row(rows, "속도 · GPS", g < 0 ? "신호 없음" : g + " km/h", g >= 0);
-        row(rows, "쓰는 속도", car.speedInUse(), !car.guessing() && car.kmh() >= 0);
-        row(rows, "연료 · 통신", car.hscanFuel);
-        row(rows, "연료 · 텔레매틱스", car.tmuFuel);
-        row(rows, "기어 · 표시용 값", car.gearRaw);
-        row(rows, "기어 · 알림", CarData.micomGear < 0 ? "아직 없음" : "" + CarData.micomGear, CarData.micomGear >= 0);
-        row(rows, "기어 · P인지", car.gearPark);
-        row(rows, "기어 · N인지", car.gearNeutral);
-        row(rows, "주차 브레이크 1", car.systemBrake);
-        row(rows, "주차 브레이크 2", car.bcmBrake);
-        Climate c = car.climate;
-        row(rows, "공조 연결", c.state, c.known);
-        row(rows, "공조 값", !c.known ? "알림 전" : (c.on ? "켜짐" : "꺼짐") + " A/C " + (c.ac ? 1 : 0) + " 자동 " + (c.auto ? 1 : 0) + " 바람 " + c.fan, c.known);
-        row(rows, "온도 운전석/조수석", Float.isNaN(c.driver) ? "알림 전" : c.driver + " / " + c.passenger, !Float.isNaN(c.driver));
-        row(rows, "바깥 온도", Float.isNaN(c.outside) ? c.outsideError : Math.round(c.outside * 10) / 10f + "", !Float.isNaN(c.outside));
-        row(rows, "12V 배터리", car.battery12);
-        row(rows, "시트 · 운전석", car.driverSeat);
-        row(rows, "시트 · 조수석", car.passengerSeat);
-        row(rows, "소리 나는 곳", car.mode);
-        row(rows, "곡 알림", car.songs.last + (car.songs.count > 0 ? " · " + car.songs.count + "번" : ""), car.songs.count > 0);
-        row(rows, "마지막 곡 버튼", car.keys.last, car.keys.last.endsWith("바뀜"));
-        row(rows, "앨범 표지", car.covers.state, car.covers.state.startsWith("받음"));
-        return rows;
+        return Values.of(car);
     }
-
-    private static void row(List<String[]> rows, String name, CarApi.Reading r) {
-        row(rows, name, r == null ? "읽는 중" : r.toString(), r != null && r.value != null);
-    }
-
-    private static void row(List<String[]> rows, String name, String value, boolean ok) { rows.add(new String[] {name, value, ok ? "o" : ""}); }
 
     private List<String[]> changes() {
         List<Recorder.Item> items = car.recorder.items;
@@ -201,21 +164,10 @@ public class CheckActivity extends Activity {
     }
 
     private List<String[]> names() {
+        List<String> names = CarNames.found;
         if (names == null) {
             summary.setText("순정 프로그램에서 기어·오토홀드 이름을 찾는 중입니다.");
-            if (!scanning) {
-                scanning = true;
-                new Thread(() -> {
-                    List<String> found;
-                    try {
-                        found = CarNames.scan();
-                    } catch (RuntimeException e) {
-                        found = Collections.singletonList("찾는 중 오류 " + e.getClass().getSimpleName());
-                    }
-                    names = found;
-                    scanning = false;
-                }).start();
-            }
+            CarNames.start();
             return new ArrayList<>();
         }
         summary.setText(names.get(0) + ". 초록은 오토홀드로 보이는 이름입니다. 모든 쪽을 사진으로 찍어 주세요.");

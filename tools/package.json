@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "점검 QR 사진 읽기: npm install 뒤 node read-check.mjs 사진...",
+  "dependencies": { "zxing-wasm": "3.1.9" }
+}

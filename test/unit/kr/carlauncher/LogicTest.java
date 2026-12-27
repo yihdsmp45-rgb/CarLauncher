@@ -37,6 +37,10 @@ public class LogicTest {
         eq("N 신호가 늘 켜진 차", '-', gear(5, 5, false, true, 60));
         eq("모르는 값", '-', gear(9, 12, false, false, 10));
 
+        eq("주차 브레이크 걸림", true, Brake.of(1, 0));
+        for (Integer v : new Integer[] {null, 0, 2, 255}) eq("주차 브레이크 모르는 값 " + v, true, Brake.of(v, 0) == null);
+        eq("달리는데 걸림", true, Brake.of(1, 60) == null);
+
         eq("그대로 맞는 값", 1, drive(new float[] {0, 1}, 0).source);
         SpeedMatch half = drive(new float[] {0, 2}, 0);
         eq("두 배로 오는 값", 1, half.source); eq("두 배 배율", .5f, half.factor);
@@ -82,6 +86,33 @@ public class LogicTest {
         eq("상태 항목이 없는 차", 20f, Outside.celsius(20f, null, null, null));
         eq("항목이 모두 없음", Float.NaN, Outside.celsius(null, null, null, null));
         eq("터무니없는 값", Float.NaN, Outside.celsius(87.5f, 0, 400f, 0));
+        CheckLog log = new CheckLog();
+        java.util.Map<String, String> v = new java.util.LinkedHashMap<>();
+        v.put("가", "1"); v.put("나", "2");
+        log.step("P", v);
+        v.put("나", "3");
+        log.step("R", v);
+        eq("단계는 바뀐 값만", "## P\n가=1\n나=2\n## R\n나=3\n", log.steps());
+        log.startDrive(false);
+        for (int i = 0; i < 1800; i++) log.sample(i + " x");
+        String[] lines = log.drive().split("\n");
+        eq("오래 달려도 줄 수가 넘지 않음", true, lines.length <= CheckLog.SAMPLES && lines.length >= CheckLog.SAMPLES / 2);
+        eq("처음부터 끝까지 남음", true, lines[0].equals("0 x") && Integer.parseInt(lines[lines.length - 1].split(" ")[0]) >= 1700);
+        int gap = Integer.parseInt(lines[1].split(" ")[0]);
+        boolean even = true;
+        for (int i = 0; i < lines.length; i++) even &= lines[i].equals(i * gap + " x");
+        eq("간격이 고름", true, even);
+        log.startDrive(false);
+        for (int i = 0; i < 50; i++) log.change(i, "gear", "" + i);
+        eq("자주 바뀌는 값은 몇 번만", CheckLog.EVENTS_EACH + 1, log.drive().split("\n").length);
+        eq("모두 몇 번인지는 남김", true, log.drive().contains("gear 모두 50번"));
+        log.startDrive(true);
+        eq("이어서 하면 앞 기록 유지", true, log.drive().startsWith("0 gear=0"));
+
+        java.util.Random random = new java.util.Random(1);
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 3000; i++) longText.append((char) ('가' + random.nextInt(2000)));
+        for (String p : Pieces.of(longText.toString())) { eq("조각 길이", true, p.length() <= Qr.MOST); eq("그림 크기", Qr.SIZE, Qr.of(p).length); }
         System.out.println(count + "개 중 실패 " + failed);
         System.exit(failed == 0 ? 0 : 1);
     }

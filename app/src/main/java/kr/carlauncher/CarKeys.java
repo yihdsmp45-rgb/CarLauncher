@@ -53,6 +53,48 @@ final class CarKeys {
 
     void carPlayPlayPause(Result result) { before = songNow(); carPlay(PLAY_PAUSE, "재생/정지", result); }
 
+    /** 안드로이드 미디어 키로 보낸 것도 효과를 살핀다. 보내기 직전에 부른다. */
+    void watchStandard(String name) {
+        before = songNow();
+        last = name + "(일반 키) 보냄";
+        watch(name + "(일반 키)");
+    }
+
+    interface Tested { void done(String result); }
+
+    /** 자동 점검: 다음 곡과 재생/정지를 눌러 보고, 멈췄으면 다시 재생한다. 화면 스레드에서 부른다. */
+    void test(Tested tested) {
+        Result ask = error -> {
+            screen.postDelayed(car.songs::ask, 400);
+            screen.postDelayed(car.songs::ask, 1500);
+        };
+        boolean title = songNow().length() > 0;
+        skip(true, ask);
+        screen.postDelayed(() -> {
+            String first = last;
+            if (car.songs.isRadio()) {
+                tested.done("곡 정보 " + (title ? "있음" : "없음") + "\n" + first + "\n라디오라 재생/정지는 안 누름");
+                return;
+            }
+            playPause(ask);
+            screen.postDelayed(() -> {
+                String second = last;
+                if (second.endsWith("바뀜")) playPause(ask);
+                tested.done("곡 정보 " + (title ? "있음" : "없음") + "\n" + first + "\n" + second);
+            }, EFFECT_MS + 1500);
+        }, EFFECT_MS + 1500);
+    }
+
+    private void playPause(Result result) {
+        if (car.songs.isBluetooth()) bluetoothPlayPause(result);
+        else if (car.songs.isCarPlay()) carPlayPlayPause(result);
+        else {
+            watchStandard("재생/정지");
+            MediaKeys.send(context, MediaKeys.PLAY_PAUSE);
+            result.done(null);
+        }
+    }
+
     /** 앞쪽 패널의 곡 버튼과 같은 신호라 라디오에서는 방송을 바꾼다. */
     private void seek(boolean next, Result result) {
         car.worker.post(() -> {
@@ -151,7 +193,7 @@ final class CarKeys {
     private void watch(String name) {
         String pressed = before; // 차가 빨리 답하면 지금은 이미 바뀐 뒤라 누른 순간의 곡과 견준다
         if (check != null) screen.removeCallbacks(check);
-        check = () -> last = name + " → " + (pressed.equals(songNow()) ? "그대로" : "바뀜");
+        check = () -> last = name + " → " + (!pressed.equals(songNow()) ? "바뀜" : pressed.length() == 0 ? "곡 정보가 없어 모름" : "그대로");
         screen.postDelayed(check, EFFECT_MS);
     }
 

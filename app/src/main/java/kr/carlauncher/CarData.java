@@ -4,11 +4,18 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Build;
+import android.os.Looper;
 import android.os.SystemClock;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /** 차에서 읽은 값을 모은다. 읽기는 모두 작업 스레드 하나에서 하고 화면은 마지막 값만 본다. */
 final class CarData {
-    private static final long FAST_MS = 400, SLOW_MS = 3000;
+    private static final long FAST_MS = 400, SLOW_MS = 3000, SAMPLE_MS = 2000, KEEP_MS = 10000;
+    private static final int LONGEST_DRIVE = 3600; // 초. 끝내기를 잊어도 이만큼만 기록한다
     private static final Class<?>[] BYTE = {byte.class};
     /** 속도로 볼 수 있는 값들과, GPS와 견주기 전에 쓸 배율. */
     static final String[] SPEED_NAMES = {"통신", "차량 정보 1", "차량 정보 2", "차체", "텔레매틱스"};
@@ -29,6 +36,9 @@ final class CarData {
     final Recorder recorder;
     final Speedometer gps;
     final Handler worker;
+    /** 자동 점검 기록. 작업 스레드에서만 쓴다. */
+    final CheckLog log = new CheckLog();
+    volatile int driveSeconds;
 
     /** 점검 화면용: 읽은 그대로. */
     volatile CarApi.Reading[] speeds = new CarApi.Reading[0];
@@ -40,7 +50,10 @@ final class CarData {
 
     static volatile int micomGear = -1; // GearListener가 넣는다
 
-    private final SharedPreferences saved;
+    private final Context context;
+    private final Handler screen = new Handler(Looper.getMainLooper());
+    private final SharedPreferences saved, check;
+    private long driveFrom, sampledAt, keptAt;
     private final SpeedMatch match = new SpeedMatch(SPEED_NAMES.length);
     private volatile String speedName = "";
     private volatile float carKmh = -1;
@@ -59,11 +72,13 @@ final class CarData {
                 }
             }
             recorder.poll();
+            if (recorder.recording) drive();
             if (users > 0 || recorder.recording) worker.postDelayed(this, FAST_MS);
         }
     };
 
     private CarData(Context context) {
+        this.context = context;
         HandlerThread thread = new HandlerThread("car");
         thread.start();
         worker = new Handler(thread.getLooper());
@@ -78,6 +93,11 @@ final class CarData {
             match.source = source;
             match.factor = saved.getFloat("factor", 1);
         }
+        check = context.getSharedPreferences("check", Context.MODE_PRIVATE);
+        log.restore(check.getString("steps", ""), check.getString("drive", ""));
+        driveSeconds = check.getInt("seconds", 0);
+        recorder.onChange = (item, value) -> log.change(second(), item, value);
+        if (check.getBoolean("on", false)) screen.post(() -> record(true, true)); // 기록 중에 앱이 꺼졌다 켜진 경우
     }
 
     /** 화면이 보일 때 start, 가려질 때 stop. */
@@ -96,6 +116,104 @@ final class CarData {
             carKmh = -1;
             gear = 0;
         });
+    }
+
+    /** 주행 기록 켜고 끄기. 다른 화면으로 가도 이어지게 화면 하나가 더 보이는 것처럼 센다. 화면 스레드에서만. */
+    void record(boolean on) { record(on, false); }
+
+    private void record(boolean on, boolean resume) {
+        if (on == recorder.recording) return;
+        if (on) {
+            if (!resume) driveSeconds = 0;
+            int before = driveSeconds;
+            worker.post(() -> {
+                log.startDrive(resume);
+                driveFrom = SystemClock.elapsedRealtime() - before * 1000L;
+                sampledAt = 0;
+                keep(true);
+                recorder.recording = true;
+            });
+            recorder.recording = true;
+            start();
+        } else {
+            recorder.recording = false;
+            stop();
+            worker.post(() -> keep(false));
+        }
+    }
+
+    private int second() { return (int) ((SystemClock.elapsedRealtime() - driveFrom) / 1000); }
+
+    private void drive() {
+        long now = SystemClock.elapsedRealtime();
+        driveSeconds = second();
+        if (now - sampledAt >= SAMPLE_MS) {
+            sampledAt = now;
+            StringBuilder s = new StringBuilder().append(driveSeconds).append(' ').append(gps.kmh());
+            for (CarApi.Reading r : speeds) s.append(' ').append(brief(r));
+            log.sample(s.append(' ').append(brief(gearRaw)).append(' ').append(micomGear).append(' ').append(brief(systemBrake)).toString());
+        }
+        if (now - keptAt >= KEEP_MS) keep(true);
+        if (driveSeconds >= LONGEST_DRIVE) screen.post(() -> record(false));
+    }
+
+    private static String brief(CarApi.Reading r) { return r == null || r.value == null ? "-" : r.toString(); }
+
+    private void keep(boolean on) {
+        keptAt = SystemClock.elapsedRealtime();
+        check.edit().putString("steps", log.steps()).putString("drive", log.drive()).putInt("seconds", driveSeconds).putBoolean("on", on).apply();
+    }
+
+    void clearSteps() {
+        log.clearSteps();
+        keep(recorder.recording);
+    }
+
+    /** 지금 값을 모두 새로 읽어 한 단계로 적는다. extra는 함께 남길 글, done은 화면 스레드에서. */
+    void capture(String name, String extra, Runnable done) {
+        worker.post(() -> {
+            fast();
+            slow();
+            recorder.poll();
+            Map<String, String> values = new LinkedHashMap<>();
+            for (String[] row : Values.of(this)) values.put(row[0], row[1]);
+            for (Recorder.Item i : recorder.items) values.put(i.target + "." + i.method, i.value);
+            log.step(name, values);
+            if (extra != null) log.note(extra);
+            keep(recorder.recording);
+            screen.post(done);
+        });
+    }
+
+    interface Reported { void done(boolean usb, String why, List<String> pieces); }
+
+    /** 모은 것을 USB에 저장하고 QR 글로도 만든다. 긴 이름 목록은 맨 뒤에 둬 앞의 QR만 있어도 나머지를 읽을 수 있다. */
+    void report(String size, Reported done) {
+        worker.post(() -> {
+            java.util.Date now = new java.util.Date();
+            StringBuilder s = new StringBuilder("차량 런처 점검 ").append(version()).append(" · ")
+                    .append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(now))
+                    .append(" · 안드로이드 ").append(Build.VERSION.RELEASE).append(" · ").append(size).append('\n');
+            s.append("# 지금\n");
+            for (String[] row : Values.of(this)) s.append(row[0]).append('=').append(row[1]).append('\n');
+            s.append("# 주차 점검\n").append(log.steps());
+            s.append("# 주행 ").append(driveSeconds).append("초 (초 GPS 통신 정보1 정보2 차체 텔레 기어 알림 브레이크)\n").append(log.drive());
+            StringBuilder names = new StringBuilder("# 이름\n");
+            if (CarNames.found != null) for (String n : CarNames.found) names.append(n).append('\n');
+            Usb usb = Usb.save(context, new java.text.SimpleDateFormat("'check-'yyyyMMdd-HHmmss'.txt'", Locale.US).format(now), s.toString() + names);
+            s.append("# USB ").append(usb.saved != null ? "저장 " + usb.saved : usb.why).append('\n');
+            for (String m : Usb.mounts()) if (m.toLowerCase(Locale.US).contains("usb") || !Usb.roots(java.util.Collections.singletonList(m)).isEmpty()) s.append(m).append('\n');
+            List<String> pieces = Pieces.of(s.toString() + names);
+            screen.post(() -> done.done(usb.saved != null, usb.why, pieces));
+        });
+    }
+
+    private String version() {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "?";
+        }
     }
 
     void wake() {
@@ -144,8 +262,7 @@ final class CarData {
         gearNeutral = api.read(CarApi.PGS, "isGearNState");
         gear = Gear.of(micomGear < 0 ? null : micomGear, gearRaw.whole(), gearPark.flag(), gearNeutral.flag(), kmh());
         systemBrake = api.read(CarApi.SYSTEM, "getEPBStatus");
-        Integer b = systemBrake.whole();
-        parkingBrake = b == null || (b != 1 && b != 2) ? null : Boolean.valueOf(b == 2);
+        parkingBrake = Brake.of(systemBrake.whole(), kmh());
         mode = api.read(CarApi.MODE, "getCurrentMode");
         songs.mode = modeNow();
         covers.poll(songs.bluetoothTitle);

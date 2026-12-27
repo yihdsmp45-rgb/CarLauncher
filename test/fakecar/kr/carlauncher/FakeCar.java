@@ -16,7 +16,7 @@ public class FakeCar extends BroadcastReceiver {
     static final Binder ALIVE = new Binder();
     public static VehicleInfoListener gearListener;
     static boolean on;
-    static { for (String s : "speed=0 fuel=62 gear=0 park=1 neutral=0 epb=2 seat=7 seat2=4 mode=54 avh=0 op=1 ac=1 auto=0 fan=3 t1=22 t2=23.5 out=-3.5 outstate=0 outf=-40 bat=82 blocked=0".split(" ")) V.put(s.split("=")[0], s.split("=")[1]); }
+    static { for (String s : "speed=0 fuel=62 gear=0 park=1 neutral=0 epb=1 seat=7 seat2=4 mode=54 avh=0 op=1 ac=1 auto=0 fan=3 t1=22 t2=23.5 out=-3.5 outstate=0 outf=-40 bat=82 blocked=0".split(" ")) V.put(s.split("=")[0], s.split("=")[1]); }
 
     public static void listen(Context c) {
         if (on) return;

@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
         LinearLayout key = ui.key(Ui.KEY, Ui.KEY_DOWN, "차량 점검");
         check = ui.text("", 32, Ui.TEXT, false);
         key.addView(check, ui.at(Ui.WRAP, Ui.WRAP, 0));
-        key.setOnClickListener(v -> startActivity(new Intent(this, CheckActivity.class)));
+        key.setOnClickListener(v -> startActivity(new Intent(this, AutoCheckActivity.class)));
         p.addView(key, ui.left(ui.at(0, Ui.FILL, 1), 16));
         return p;
     }
@@ -304,6 +304,7 @@ public class MainActivity extends Activity {
         } catch (SecurityException e) {
             // 알림 접근이 꺼져 있으면 아래 미디어 키로 보낸다
         }
+        car.keys.watchStandard(action == MediaKeys.PLAY_PAUSE ? "재생/정지" : action == MediaKeys.NEXT ? "다음 곡" : "이전 곡");
         MediaKeys.send(this, action);
     }
 

@@ -8,6 +8,8 @@
     <uses-permission android:name="com.hkmc.permission.AUTOMOTIVE_HVAC" />
     <uses-permission android:name="com.hkmc.permission.READ_MODE" />
     <uses-permission android:name="com.hkmc.permission.WRITE_MODE" />
+    <!-- 점검 결과를 꽂혀 있는 USB에 저장 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -24,6 +26,8 @@
         <uses-library android:name="automotive" android:required="false" />
         <uses-library android:name="com.hkmc.ext.hcan" android:required="false" />
         <uses-library android:name="com.broadcom.bt" android:required="false" />
+        <activity android:name=".AutoCheckActivity" android:exported="false" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <activity android:name=".CheckActivity" android:exported="false" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"

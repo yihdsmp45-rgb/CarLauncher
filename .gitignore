@@ -1,3 +1,4 @@
 tools/result/
 build/
 out/
+tools/node_modules/
