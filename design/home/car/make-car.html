@@ -1,0 +1,15 @@
+<!-- 받은 사진(../../FILE_202107280514485110.png)에서 body.png(밤 조명, 번호판 글자 지움)와 light.png(주간등·전조등 빛, 흰색)를 만든다. ?body 또는 ?light, 창 1200×580, 투명 배경으로 캡처 -->
+<style>body{margin:0;overflow:hidden;background:transparent}</style><canvas id="c" width="1200" height="580"></canvas><script>
+const x=c.getContext('2d'),K=2,OX=20,OY=80,light=location.search==='?light',P=(pts,w=x)=>{w.beginPath();pts.forEach(([a,b],i)=>w[i?'lineTo':'moveTo']((a-OX)*K,(b-OY)*K));w.closePath()};
+const R=[[312,197.4],[266,209.4],[243.4,227],[275.5,257],[280,255],[252.6,227],[274,209.4],[312,199]],L=[[74,210],[72.2,216],[72.4,228],[61.6,249],[61,255.5],[76.8,229],[75.6,216]];
+const i=new Image();i.onload=()=>{
+ if(!light){x.imageSmoothingQuality='high';x.filter='contrast(1.15) brightness(.94)';x.drawImage(i,-OX*K,-OY*K,636*K,460*K);x.filter='none';
+  P([[108.4,261.2],[183.8,261.2],[183,280.4],[108.4,280.4]]);let g=x.createLinearGradient(0,(261-OY)*K,0,(281-OY)*K);g.addColorStop(0,'#0c0f11');g.addColorStop(.6,'#262b2e');g.addColorStop(1,'#0c0f11');x.fillStyle=g;x.fill();
+  x.globalCompositeOperation='source-atop';
+  g=x.createLinearGradient(0,0,0,540);g.addColorStop(0,'rgba(6,12,20,.05)');g.addColorStop(.35,'rgba(6,12,20,.1)');g.addColorStop(.62,'rgba(6,12,20,.36)');g.addColorStop(1,'rgba(4,8,14,.72)');x.fillStyle=g;x.fillRect(0,0,1200,580);
+  g=x.createLinearGradient(420,0,1080,0);g.addColorStop(0,'rgba(4,8,14,0)');g.addColorStop(1,'rgba(4,8,14,.48)');x.fillStyle=g;x.fillRect(0,0,1200,580);
+ }else{x.fillStyle='#fff';
+  for(const [b,a] of [[26,.75],[11,.8],[4,.9]]){x.filter=`blur(${b}px)`;x.globalAlpha=a;for(const s of [R,L]){P(s);x.fill();x.lineWidth=b/2;x.strokeStyle='#fff';x.stroke()}}
+  x.filter='none';x.globalAlpha=1;for(const s of [R,L]){P(s);x.fill()}
+  for(const [a,b,r,o] of [[290,233,10,.9],[286,242.4,9,.9],[261,286,7,.5],[265,294,7,.5],[66,286,6,.5]]){const X=(a-OX)*K,Y=(b-OY)*K,g=x.createRadialGradient(X,Y,0,X,Y,r*K);g.addColorStop(0,`rgba(255,255,255,${o})`);g.addColorStop(.3,`rgba(255,255,255,${o*.5})`);g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(X-40,Y-40,80,80)}
+ }};i.src='../../../FILE_202107280514485110.png';</script>

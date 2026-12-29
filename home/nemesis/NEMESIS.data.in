@@ -1,0 +1,27 @@
+[nemesis]
+version=1.1
+id=carlauncher.home
+name=차량 홈
+type=application,service
+package-version=@VERSION@
+short-desc="속도, 음악, 공조를 한 화면에"
+detailed-desc="순정 홈 대신 쓰는 홈 화면입니다. 유종은 처음 켤 때 고릅니다. 차량 통신은 Gen5WLauncher(MIT)를 바탕으로 했습니다."
+os="any"
+models="any"
+depends="!digilog.home-launcher,!hmgapi.gen5w-launcher,!hmgapi.home-launcher"
+preinstall=scripts/preinstall.sh
+postinstall=scripts/postinstall.sh
+preuninstall=scripts/preuninstall.sh
+
+[app.0]
+kind=apk
+path=app/CarHome.apk
+package=kr.carlauncher.home
+component=kr.carlauncher.home/.MainActivity
+
+[service.0]
+name=carhome-svc
+kind=sh
+path=bin/run-svc.sh
+uid=root
+mode=restart

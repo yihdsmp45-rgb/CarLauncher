@@ -1,0 +1,227 @@
+package kr.carlauncher.home;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import kr.carlauncher.home.ipc.BtAvrcp;
+import kr.carlauncher.home.ipc.CarPlayFix;
+import kr.carlauncher.home.ipc.MediaInfoStore;
+import kr.carlauncher.home.ipc.SwitcherClient;
+import kr.carlauncher.home.ipc.TelemetryModel;
+
+/** 순정 홈 대신 뜨는 화면. 차 값은 서비스(carhome-svc)가 읽어 주고, 여기서는 보여 주고 버튼만 전한다. */
+public final class MainActivity extends Activity implements Dash.Listener {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TelemetryModel telemetry = new TelemetryModel();
+    private SharedPreferences prefs;
+    private Dash dash;
+    private Look before;             // 꾸미기를 열 때의 모습
+    private Bitmap photo, trying;    // 저장된 사진, 저장 전 사진
+    private BroadcastReceiver songs;
+    private int missed = 2;          // 서비스 답을 연달아 못 받은 횟수
+    private String artPath = "";
+    private boolean front;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!front) return;
+            SwitcherClient.sendAsync("STATUS", s -> {
+                missed = s.serviceReachable ? 0 : missed + 1;
+                refresh();
+            });
+            refresh();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override protected void onCreate(Bundle state) {
+        CrashRecorder.install(this);
+        super.onCreate(state);
+        prefs = getSharedPreferences("look", MODE_PRIVATE);
+        BtAvrcp.init(this);
+        dash = new Dash(this, Look.load(prefs), new Car(TelemetryModel.Snapshot.EMPTY, false), this);
+        setContentView(dash);
+        fullScreen();
+        Photo.waiting(this).delete();
+        new Thread(() -> {
+            Bitmap b = Photo.saved(this).exists() ? Photo.read(Photo.saved(this)) : null;
+            handler.post(() -> { if (photo == null) photo = b; if (trying == null) dash.setPhoto(photo); });
+        }).start();
+        telemetry.setListener(s -> refresh());
+        songs = MediaInfoStore.newReceiver();
+        registerReceiver(songs, MediaInfoStore.filter());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        front = true;
+        fullScreen();
+        telemetry.start();
+        MediaInfoStore.requestRefresh(this);
+        CarPlayFix.ensureBound();
+        handler.removeCallbacks(tick);
+        handler.post(tick);
+    }
+
+    @Override protected void onPause() {
+        front = false;
+        handler.removeCallbacks(tick);
+        telemetry.stop();
+        if (dash.editing) cancel();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        telemetry.setListener(null);
+        telemetry.stop();
+        handler.removeCallbacksAndMessages(null);
+        BtAvrcp.release();
+        unregisterReceiver(songs);
+        super.onDestroy();
+    }
+
+    /** 이미 떠 있을 때 HOME을 누르면 꾸미기를 닫는다. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (dash.editing) cancel();
+    }
+
+    /** 홈이라 뒤로 갈 곳이 없다. */
+    @Override public void onBackPressed() { if (dash.editing) cancel(); }
+
+    @Override public void onWindowFocusChanged(boolean has) { if (has) fullScreen(); }
+
+    private void fullScreen() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN); }
+
+    private void refresh() {
+        TelemetryModel.Snapshot s = telemetry.getLatest();
+        boolean linked = missed < 2;
+        Car car = new Car(s, linked);
+        dash.show(car, linked);
+        dash.ask(dash.look.fuel == 0 && !car.moving()); // 유종을 아직 안 골랐으면 멈춰 있을 때 묻는다
+        if (dash.editing && car.moving()) {
+            cancel();
+            Open.say(this, "출발해서 화면 꾸미기를 닫았습니다");
+        }
+        String path = CarPlayFix.art(s, "bt.art", s.getRaw("bt.art"));
+        if (!CarPlayFix.show(s, "bt.art", path)) path = "";
+        if (path.equals(artPath)) return;
+        artPath = path;
+        String now = path;
+        if (path.isEmpty()) { dash.setArt(null); return; }
+        new Thread(() -> {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(now, o);
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = Math.max(1, Math.min(o.outWidth, o.outHeight) / 420);
+            Bitmap b = BitmapFactory.decodeFile(now, o);
+            handler.post(() -> { if (now.equals(artPath)) dash.setArt(b); });
+        }).start();
+    }
+
+    // ---- 버튼 ----
+
+    @Override public void tap(String id) {
+        switch (id) {
+            case "projection": Open.projection(this, telemetry.getLatest().getRaw("phone.aa")); break;
+            case "navi": Open.navi(this); break;
+            case "phone": Open.phone(this); break;
+            case "radio": Open.radio(this); break;
+            case "stock": Open.stockHome(this); break;
+            case "palette": open(); break;
+            case "save": save(); break;
+            case "cancel": cancel(); break;
+            case "reset": dash.look = dash.look.first(); dash.repaint(); break;
+            case "ask1": case "ask2": case "ask3": case "ask4":
+                dash.look.fuel = id.charAt(3) - '0';
+                if (!dash.look.save(prefs)) Open.say(this, "저장하지 못했습니다");
+                dash.ask(false);
+                break;
+            default: send(id);
+        }
+    }
+
+    /** 순정 홈을 길게 누르면 기본 홈을 다시 고른다. 나머지는 길게 눌러도 한 번 누른 것과 같다. */
+    @Override public void hold(String id) {
+        if (!"stock".equals(id)) { if (!dash.editing) tap(id); return; }
+        SwitcherClient.sendAsync("PROMPT_CHOOSER", s -> {
+            if (!s.serviceReachable) Open.say(this, "차량 서비스와 연결되지 않았습니다");
+            else if (!s.message.isEmpty()) Open.say(this, s.message); // 고르는 창이 뜨면 말이 없다
+        });
+    }
+
+    private void send(String id) {
+        String cmd = id;
+        if ("media_center".equals(id)) {
+            if (CarPlayFix.handleCenter(id)) return;
+            if ("bt".equals(MediaInfoStore.currentSource()) && BtAvrcp.togglePlayPause(MediaInfoStore.isPlayingNow())) return;
+            cmd = MediaInfoStore.resolveCarCommand(id);
+        }
+        SwitcherClient.sendCarCommandAsync(cmd, "", (ok, message) -> {
+            telemetry.requestImmediateRefresh();
+            if (ok || message != null && message.startsWith("Busy")) return; // 앞 명령이 아직 가는 중
+            android.util.Log.w("CarHome", id + ": " + message);
+            Open.say(this, message != null && message.startsWith("IPC") ? "차량 서비스와 연결되지 않았습니다" : "차가 이 버튼에 답하지 않았습니다");
+        });
+    }
+
+    // ---- 화면 꾸미기 ----
+
+    private void open() {
+        if (dash.editing) return;
+        if (dash.car.moving()) { Open.say(this, "화면 꾸미기는 멈춰 있을 때만 열립니다"); return; }
+        before = dash.look.copy();
+        dash.edit(true);
+    }
+
+    @Override public void photo() {
+        new Thread(() -> {
+            Bitmap b = Photo.fromUsb(this);
+            handler.post(() -> {
+                if (!dash.editing) return;
+                if (b != null) {
+                    trying = b;
+                    dash.look.size = 100;
+                    dash.look.lift = 0;
+                    dash.look.strength = Photo.cut(b) ? 100 : 60;
+                } else if (trying == null && photo == null) {
+                    Open.say(this, "USB의 CarLauncher 폴더에 car.png를 넣으세요");
+                    return;
+                }
+                dash.look.car = Look.PHOTO;
+                dash.setPhoto(trying != null ? trying : photo);
+                dash.repaint();
+            });
+        }).start();
+    }
+
+    private void save() {
+        boolean ok = true;
+        if (trying != null) {
+            ok = Photo.waiting(this).renameTo(Photo.saved(this));
+            if (ok) photo = trying;
+            trying = null;
+        }
+        ok &= dash.look.save(prefs);
+        dash.setPhoto(photo);
+        dash.edit(false);
+        Open.say(this, ok ? "저장했습니다" : "저장하지 못했습니다");
+    }
+
+    private void cancel() {
+        trying = null;
+        Photo.waiting(this).delete();
+        dash.look = before;
+        dash.setPhoto(photo);
+        dash.edit(false);
+        dash.repaint();
+    }
+}

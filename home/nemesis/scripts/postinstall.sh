@@ -1,0 +1,39 @@
+#!/system/bin/sh
+# Standalone NEMESIS postinstall hook for 차량 홈 (carlauncher.home).
+umask 077
+
+PKG="kr.carlauncher.home"
+DIR="/data/nemesis/apps/carlauncher.home"
+[ -d "$DIR" ] || DIR="$PWD"
+APK="$DIR/app/CarHome.apk"
+
+chmod 0755 "$DIR/bin/run-svc.sh" 2>/dev/null || true
+
+toast() {
+    [ "$(getprop sys.boot_completed)" = 1 ] || return 0
+    am broadcast -a com.hkmc.intent.action.TOAST \
+        -e com.hkmc.intent.extra.TOAST_MESSAGE "$1" \
+        --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1 || true
+}
+
+# Fallback APK install if NEMESIS [app.0] did not already install it
+case "$(pm path "$PKG" 2>/dev/null)" in
+    package:*) ;;
+    *)
+        if [ -f "$APK" ]; then
+            TMP="/data/local/tmp/carhome-install.apk"
+            cp "$APK" "$TMP" 2>/dev/null && chmod 0644 "$TMP" 2>/dev/null
+            WAS_BOOT="$(getprop sys.boot_completed)"
+            [ "$WAS_BOOT" = 1 ] && setprop sys.boot_completed 0
+            pm install -r "$TMP" >/dev/null 2>&1 || true
+            [ "$WAS_BOOT" = 1 ] && setprop sys.boot_completed 1
+            rm -f "$TMP" 2>/dev/null || true
+        fi
+        ;;
+esac
+
+echo "차량 홈 설치 완료"
+echo "백그라운드 서비스(carhome-svc) 등록 완료"
+echo "헤드유닛 재부팅 후 물리 HOME 버튼을 눌러 차량 홈을 기본 홈으로 선택하세요."
+toast "차량 홈 설치 완료 — 재부팅 후 HOME 버튼으로 홈 앱을 선택하세요"
+exit 0

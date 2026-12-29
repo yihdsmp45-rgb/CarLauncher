@@ -3,3 +3,5 @@
 *.ps1 text eol=crlf
 *.data text eol=lf
 *.pdf binary
+home/nemesis/** text eol=lf
+home/recovery/** text eol=lf

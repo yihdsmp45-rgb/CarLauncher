@@ -1,0 +1,684 @@
+package kr.carlauncher.home;
+
+import android.content.Context;
+import android.graphics.*;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.View;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** 홈 화면 전체를 1920×720 자리에 직접 그린다(design/home의 '나' 시안). 바뀐 구역만 다시 그린다. */
+final class Dash extends View {
+    interface Listener {
+        void tap(String id);
+        void hold(String id);
+        /** 꾸미기에서 값이 바뀜. 다시 칠하는 것은 Dash가 한다. */
+        void photo();
+    }
+
+    static final RectF LEFT = new RectF(40, 24, 500, 556), MID = new RectF(520, 24, 1400, 556), RIGHT = new RectF(1420, 24, 1880, 556),
+            STRIP = new RectF(40, 572, 1880, 696), PANEL = new RectF(520, 24, 1880, 556);
+    private static final int GRAY = 0xFFB4C2C6, DIM = 0xFF9DB0B4, TRACK = 0xFF2A363C, WHITE = 0xFFFFFFFF, RED = 0xFFFF8A7C;
+    private static final float CX = 270, CY = 215.7f, K = .875f; // 속도계 가운데와 시안(400칸) 대비 크기
+
+    private static final class Button {
+        final String id, icon, name;
+        final RectF box;
+        Button(String id, String icon, String name, float l, float t, float r, float b) { this.id = id; this.icon = icon; this.name = name; box = new RectF(l, t, r, b); }
+    }
+
+    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>();
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG), picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), normal = Typeface.SANS_SERIF, thin = Typeface.create("sans-serif-light", Typeface.NORMAL);
+    private final Map<String, Bitmap> icons = new HashMap<>();
+    private final Map<String, String> svg = new HashMap<>();
+    private final Listener listener;
+    private float scaleX = 1, scaleY = 1;
+
+    Look look;
+    Car car;
+    boolean linked, editing, asking;
+    private Bitmap photo, body, lights, scene, art;
+    private Shader backdrop;
+    private Button pressed;
+    private boolean held;
+    private String[] seen = {"", "", "", ""};
+    private final Runnable holding = this::hold;
+
+    Dash(Context c, Look look, Car car, Listener listener) {
+        super(c);
+        this.look = look;
+        this.car = car;
+        this.listener = listener;
+        stroke.setStyle(Paint.Style.STROKE);
+        body = asset("car/body.png");
+        lights = asset("car/light.png");
+        String[][] go = {{"projection", "안드로이드 오토"}, {"navi", "내비"}, {"phone", "전화"}, {"radio", "라디오"}, {"stock", "순정 홈"}, {"palette", "화면 꾸미기"}};
+        for (int i = 0; i < go.length; i++) {
+            float l = 1420 + (i % 2) * 237, t = 128 + (i / 2) * 147.33f;
+            home.add(new Button(go[i][0], go[i][0], go[i][1], l, t, l + 223, t + 133.33f));
+        }
+        home.add(new Button("media_prev", "prev", "", 548, 412, 789, 532));
+        home.add(new Button("media_center", "playpause", "", 803, 412, 1117, 532));
+        home.add(new Button("media_next", "next", "", 1131, 412, 1372, 532));
+        String[] climate = {"seat_heat_driver_cycle", "wheel_heat_toggle", "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "seat_heat_passenger_cycle"};
+        String[] icon = {"seat", "steering", "climate", "ac", "rear_defrost", "seat"};
+        for (int i = 0; i < 6; i++) { float l = 354 + i * 204.33f; home.add(new Button(climate[i], icon[i], "", l, 572, l + 190.33f, 696)); }
+        home.add(new Button("climate_driver_temp_down", null, "−", 40, 572, 124, 696));
+        home.add(new Button("climate_driver_temp_up", null, "+", 256, 572, 340, 696));
+        home.add(new Button("climate_passenger_temp_down", null, "−", 1580, 572, 1664, 696));
+        home.add(new Button("climate_passenger_temp_up", null, "+", 1796, 572, 1880, 696));
+        // 꾸미기: 두 줄기, 한 줄 높이 80
+        panel.add(new Button("reset", null, "처음으로", 1250, 46, 1440, 110));
+        panel.add(new Button("cancel", null, "취소", 1454, 46, 1644, 110));
+        panel.add(new Button("save", null, "저장", 1658, 46, 1848, 110));
+        for (int i = 0; i < 10; i++) { float x = 695 + i * 50.4f; panel.add(new Button("swatch" + i, null, "", x - 25, 128, x + 25, 188)); }
+        panel.add(new Button("hue", null, "", 650, 206, 1194, 270));
+        panel.add(new Button("vivid", null, "", 650, 286, 1194, 350));
+        seg("back", 672, 368, "검정", "진회색", "고른 색");
+        for (int i = 0; i < 3; i++) { float x = 699 + i * 70; panel.add(new Button("mine" + i, null, "", x - 34, 444, x + 34, 512)); }
+        panel.add(new Button("keep", null, "지금 색 담기", 982, 446, 1172, 510));
+        seg("car", 1348, 128, "없음", "스포티지", "내 사진");
+        panel.add(new Button("size", null, "", 1326, 206, 1870, 270));
+        panel.add(new Button("lift", null, "", 1326, 286, 1870, 350));
+        panel.add(new Button("strength", null, "", 1326, 366, 1870, 430));
+        seg("fuel", 1348, 448, "휘발유", "디젤", "LPG", "하이브리드");
+        for (int i = 1; i <= 4; i++) { float l = 552 + (i - 1) * 327.5f; ask.add(new Button("ask" + i, "fuel", Look.FUELS[i], l, 200, l + 313.5f, 440)); }
+        repaint();
+    }
+
+    private boolean hybrid() { return look.fuel == Look.HYBRID; }
+
+    private void seg(String id, float left, float top, String... names) {
+        float w = 500f / names.length;
+        for (int i = 0; i < names.length; i++) panel.add(new Button(id + i, null, names[i], left + i * w, top, left + (i + 1) * w, top + 60));
+    }
+
+    // ---- 바뀐 것 알리기 ----
+
+    void show(Car next, boolean linked) {
+        car = next;
+        this.linked = linked;
+        Calendar now = Calendar.getInstance();
+        String[] keys = {
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : ""),
+            car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
+            clock(now) + date(now) + car.outside(),
+            car.temp(true) + car.temp(false) + car.seat(true) + car.seat(false) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
+        };
+        RectF[] zones = {LEFT, MID, RIGHT, STRIP};
+        for (int i = 0; i < keys.length; i++) if (!keys[i].equals(seen[i])) { seen[i] = keys[i]; redraw(zones[i]); }
+    }
+
+    void setArt(Bitmap b) { art = b; redraw(MID); }
+
+    void setPhoto(Bitmap b) { photo = b; scene = null; redraw(LEFT); }
+
+    /** 색이나 사진 설정이 바뀌었을 때. */
+    void repaint() {
+        look.colors();
+        icons.clear();
+        backdrop = null;
+        scene = null;
+        invalidate();
+    }
+
+    private void redraw(RectF r) {
+        invalidate((int) ((r.left - 4) * scaleX), (int) ((r.top - 4) * scaleY), (int) Math.ceil((r.right + 4) * scaleX), (int) Math.ceil((r.bottom + 4) * scaleY));
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) { scaleX = w / 1920f; scaleY = h / 720f; icons.clear(); }
+
+    // ---- 그리기 ----
+
+    @Override protected void onDraw(Canvas c) {
+        c.scale(scaleX, scaleY);
+        if (backdrop == null) {
+            backdrop = new RadialGradient(0, 0, 1, new int[] {look.glow, look.base}, new float[] {0, .6f}, Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setScale(960 * 1.414f, 864 * 1.414f);
+            m.postTranslate(960, 864);
+            backdrop.setLocalMatrix(m);
+        }
+        fill.setShader(backdrop);
+        c.drawRect(0, 0, 1920, 720, fill);
+        fill.setShader(null);
+        left(c);
+        if (editing) panel(c); else if (asking) ask(c); else { song(c); right(c); }
+        strip(c);
+    }
+
+    private void left(Canvas c) {
+        card(c, LEFT, 22, false);
+        boolean car = look.car == Look.CAR || look.car == Look.PHOTO && photo != null;
+        if (car) {
+            if (scene == null) scene = scene();
+            c.drawBitmap(scene, 42, 26, null);
+        }
+        int kmh = this.car.kmh();
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeWidth(13 * K);
+        RectF ring = new RectF(CX - 184 * K, CY - 184 * K, CX + 184 * K, CY + 184 * K);
+        stroke.setColor(TRACK);
+        c.drawArc(ring, 135, 270, false, stroke);
+        if (kmh > 0) { stroke.setColor(look.accent); c.drawArc(ring, 135, Math.min(kmh, 240) / 240f * 270, false, stroke); }
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+        stroke.setStrokeWidth(3 * K);
+        for (int v = 0; v <= 240; v += 20) {
+            double a = Math.toRadians(135 + v / 240f * 270);
+            float x = (float) Math.cos(a), y = (float) Math.sin(a);
+            stroke.setColor(v >= 180 ? RED : GRAY);
+            c.drawLine(CX + x * 168 * K, CY + y * 168 * K, CX + x * 154 * K, CY + y * 154 * K, stroke);
+            if (v % 40 != 0) continue;
+            float tx = CX + x * 134 * K, ty = CY + y * 134 * K + 5.5f;
+            text.setStyle(Paint.Style.STROKE);
+            text.setStrokeWidth(3.5f);
+            write(c, "" + v, tx, ty, 16, 0x99000000, normal, 0);
+            text.setStyle(Paint.Style.FILL);
+            write(c, "" + v, tx, ty, 16, v >= 180 ? RED : GRAY, normal, 0);
+        }
+        write(c, kmh < 0 ? "--" : "" + kmh, CX, car ? 172 : 235, car ? 71 : 91, WHITE, bold, 0);
+        write(c, "km/h", CX, car ? 193 : 270, 19, GRAY, normal, 0);
+
+        if (linked) {
+            char gear = this.car.gear();
+            String all = "PRND";
+            float[] at = {122, 217, 315, 416};
+            for (int i = 0; i < 4; i++) write(c, all.substring(i, i + 1), at[i], 398, 44, all.charAt(i) == gear ? look.accent : 0xFF6B7B81, bold, 0);
+        } else {
+            write(c, "차량 연결을 기다리는 중", CX, 392, 26, GRAY, normal, 0);
+        }
+        if (hybrid()) {
+            fuel(c, 68, 254);
+            battery(c, 286, 472);
+        } else {
+            fuel(c, 68, 472);
+        }
+    }
+
+    private void fuel(Canvas c, float l, float r) {
+        int v = car.fuel();
+        boolean low = car.on("fuel.low");
+        icon(c, "fuel", l, 430, 34);
+        write(c, Look.LABELS[look.fuel], l + 48, 459, hybrid() ? 26 : 30, WHITE, normal, -1);
+        write(c, v < 0 ? "--" : v + "%", r, 459, hybrid() ? 27 : 30, low ? Look.AMBER : WHITE, bold, 1);
+        bar(c, l, 477, r, 12, v / 100f, low ? Look.AMBER : look.accent);
+        write(c, "E", l, 526, 22, DIM, normal, -1);
+        write(c, "½", (l + r) / 2, 526, 22, DIM, normal, 0);
+        write(c, "F", r, 526, 22, DIM, normal, 1);
+    }
+
+    private void battery(Canvas c, float l, float r) {
+        int v = car.battery();
+        stroke.setColor(look.accent);
+        stroke.setStrokeWidth(3);
+        c.drawRoundRect(new RectF(l + 2, 439, l + 28, 456), 4, 4, stroke);
+        fill.setColor(look.accent);
+        c.drawRect(l + 30, 444, l + 34, 451, fill);
+        if (v > 0) c.drawRect(l + 6, 443, l + 6 + 18 * v / 8f, 452, fill);
+        write(c, "배터리", l + 44, 459, 26, WHITE, normal, -1);
+        write(c, v < 0 ? "--" : v + "칸", r, 459, 27, WHITE, bold, 1);
+        float w = (r - l - 7 * 4) / 8;
+        for (int i = 0; i < 8; i++) {
+            fill.setColor(i < v ? look.accent : TRACK);
+            c.drawRoundRect(new RectF(l + i * (w + 4), 477, l + i * (w + 4) + w, 489), 4, 4, fill);
+        }
+        write(c, car.power(), l, 526, 22, DIM, normal, -1);
+        write(c, "8칸 중", r, 526, 22, DIM, normal, 1);
+    }
+
+    private void song(Canvas c) {
+        card(c, MID, 22, false);
+        RectF box = new RectF(548, 48, 758, 258);
+        if (art != null) {
+            BitmapShader s = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float k = Math.max(210f / art.getWidth(), 210f / art.getHeight());
+            Matrix m = new Matrix();
+            m.setScale(k, k);
+            m.postTranslate(box.centerX() - art.getWidth() * k / 2, box.centerY() - art.getHeight() * k / 2);
+            s.setLocalMatrix(m);
+            picture.setShader(s);
+            c.drawRoundRect(box, 18, 18, picture);
+            picture.setShader(null);
+        } else {
+            fill.setColor(look.on);
+            c.drawRoundRect(box, 18, 18, fill);
+            icon(c, "music", 611, 111, 84);
+        }
+        write(c, cut(car.source(), 588, 24, 24, normal), 784, 102, 24, look.text, normal, -1);
+        String t = car.title();
+        float size = fit(t, 588, 52, 38, bold);
+        write(c, cut(t, 588, size, size, bold), 784, 172, size, WHITE, bold, -1);
+        write(c, cut(car.artist(), 588, 28, 28, normal), 784, 222, 28, DIM, normal, -1);
+        float p = car.progress();
+        if (p >= 0) {
+            bar(c, 548, 349, 1372, 12, p, look.accent);
+            write(c, car.time(0), 548, 393, 22, DIM, normal, -1);
+            write(c, car.time(1), 1372, 393, 22, DIM, normal, 1);
+        }
+        for (Button b : home) if (b.id.startsWith("media_")) {
+            boolean main = b.id.equals("media_center");
+            key(c, b, main);
+            icon(c, b.icon, b.box.centerX() - (main ? 27 : 23), b.box.centerY() - (main ? 27 : 23), main ? 54 : 46);
+        }
+    }
+
+    private void right(Canvas c) {
+        Calendar now = Calendar.getInstance();
+        write(c, clock(now), 1420, 103, 80, WHITE, thin, -1);
+        write(c, date(now), 1880, 62, 25, look.text, normal, 1);
+        write(c, car.outside(), 1880, 97, 25, look.text, normal, 1);
+        for (Button b : home.subList(0, 6)) {
+            key(c, b, false);
+            icon(c, b.icon, b.box.centerX() - 21, b.box.top + 24, 42);
+            write(c, b.name, b.box.centerX(), b.box.top + 102, fit(b.name, 200, 25, 18, normal), WHITE, normal, 0);
+        }
+    }
+
+    private void strip(Canvas c) {
+        for (Button b : home) {
+            if (b.box.top != 572) continue;
+            if (b.icon == null) { key(c, b, false); sign(c, b); continue; }
+            boolean on;
+            String name, icon = b.icon;
+            switch (b.id) {
+                case "seat_heat_driver_cycle": on = car.seatOn(true); name = car.seat(true); if (car.vent(true)) icon = "seat_vent"; break;
+                case "seat_heat_passenger_cycle": on = car.seatOn(false); name = car.seat(false); if (car.vent(false)) icon = "seat_vent"; break;
+                case "wheel_heat_toggle": on = car.on("wheel_heat"); name = "핸들 열선"; break;
+                case "climate_auto_power_toggle": on = car.on("climate.on"); name = car.climate(); break;
+                case "climate_ac_toggle": on = car.on("climate.ac"); name = "에어컨"; break;
+                default: on = car.on("defogger"); name = "뒷유리"; break;
+            }
+            key(c, b, on);
+            icon(c, icon, b.box.centerX() - 20, 594, 40);
+            write(c, name, b.box.centerX(), 666, fit(name, 174, 23, 17, normal), WHITE, normal, 0);
+        }
+        for (int i = 0; i < 2; i++) {
+            float x = i == 0 ? 190 : 1730;
+            String t = car.temp(i == 0);
+            write(c, i == 0 ? "운전석" : "조수석", x, 613, 22, DIM, normal, 0);
+            write(c, t, x, 667, fit(t, 126, 44, 30, bold), WHITE, bold, 0);
+        }
+    }
+
+    // ---- 꾸미기 ----
+
+    private void panel(Canvas c) {
+        card(c, PANEL, 22, false);
+        write(c, "화면 꾸미기", 552, 90, 32, WHITE, bold, -1);
+        String[] a = {"전체 색", "색 고르기", "선명하게", "배경", "내 색"}, b = {"차량 사진", "크기", "위아래", "진하기", "유종"};
+        for (int i = 0; i < 5; i++) {
+            write(c, a[i], 552, 167 + i * 80, 25, GRAY, normal, -1);
+            write(c, b[i], 1228, 167 + i * 80, 25, GRAY, normal, -1);
+        }
+        for (Button k : panel) {
+            float x = k.box.centerX(), y = k.box.centerY();
+            if (k.id.startsWith("swatch")) {
+                int[] s = Look.SWATCHES[k.id.charAt(6) - '0'];
+                dot(c, x, y, 20, Look.accent(s[0], s[1]), s[0] == look.hue && s[1] == look.vivid);
+            } else if (k.id.startsWith("mine")) {
+                int i = k.id.charAt(4) - '0';
+                if (i < look.mine.size()) { int[] s = look.mine.get(i); dot(c, x, y, 24, Look.accent(s[0], s[1]), s[0] == look.hue && s[1] == look.vivid); }
+                else {
+                    stroke.setColor(0xFF5A6A70);
+                    stroke.setStrokeWidth(3);
+                    stroke.setPathEffect(new DashPathEffect(new float[] {8, 6}, 0));
+                    c.drawCircle(x, y, 25, stroke);
+                    stroke.setPathEffect(null);
+                }
+            } else if (range(k.id) != null) slider(c, k);
+            else if (k.id.startsWith("back") || k.id.startsWith("car") || k.id.startsWith("fuel")) {
+                int i = k.id.charAt(k.id.length() - 1) - '0';
+                if (i == 0) {
+                    stroke.setColor(look.line);
+                    stroke.setStrokeWidth(2);
+                    c.drawRoundRect(new RectF(k.box.left + 1, k.box.top + 1, k.box.left + 499, k.box.bottom - 1), 16, 16, stroke);
+                }
+                boolean on = i == (k.id.startsWith("back") ? look.back : k.id.startsWith("car") ? look.car : look.fuel - 1);
+                if (on || k == pressed) {
+                    RectF r = new RectF(k.box.left + 2, k.box.top + 2, k.box.right - 2, k.box.bottom - 2);
+                    fill.setColor(look.on);
+                    c.drawRoundRect(r, 14, 14, fill);
+                    stroke.setColor(look.accent);
+                    stroke.setStrokeWidth(2);
+                    if (on) c.drawRoundRect(r, 14, 14, stroke);
+                }
+                write(c, k.name, x, y + 9, k.id.startsWith("fuel") ? 21 : 24, WHITE, on ? bold : normal, 0);
+            } else {
+                key(c, k, k.id.equals("save"));
+                write(c, k.name, x, y + 9, 25, WHITE, normal, 0);
+            }
+        }
+    }
+
+    /** 처음 켰을 때 한 번 묻는다. */
+    private void ask(Canvas c) {
+        card(c, PANEL, 22, false);
+        write(c, "내 차의 유종을 고르세요", 1200, 126, 40, WHITE, bold, 0);
+        for (Button b : ask) {
+            key(c, b, false);
+            float x = b.box.centerX();
+            icon(c, b.icon, x - 32, 232, 64);
+            write(c, b.name, x, 358, 36, WHITE, bold, 0);
+            write(c, b.id.equals("ask4") ? "연료 + 배터리" : "연료량", x, 402, 24, DIM, normal, 0);
+        }
+        write(c, "나중에 '화면 꾸미기'에서 바꿀 수 있습니다", 1200, 502, 25, GRAY, normal, 0);
+    }
+
+    private static int[] range(String id) {
+        switch (id) {
+            case "hue": return new int[] {0, 359};
+            case "vivid": return new int[] {0, 100};
+            case "size": return new int[] {60, 200};
+            case "lift": return new int[] {-50, 50};
+            case "strength": return new int[] {10, 100};
+            default: return null;
+        }
+    }
+
+    private int value(String id) {
+        switch (id) {
+            case "hue": return look.hue;
+            case "vivid": return look.vivid;
+            case "size": return look.size;
+            case "lift": return look.lift;
+            default: return look.strength;
+        }
+    }
+
+    private void slider(Canvas c, Button k) {
+        int[] r = range(k.id);
+        float l = k.box.left + 22, w = 500, y = k.box.centerY();
+        if (k.id.equals("hue")) {
+            int[] all = new int[7];
+            for (int i = 0; i < 7; i++) all[i] = Look.hsl(Math.min(i * 60, 359), 85, 62);
+            fill.setShader(new LinearGradient(l, 0, l + w, 0, all, null, Shader.TileMode.CLAMP));
+        } else if (k.id.equals("vivid")) {
+            fill.setShader(new LinearGradient(l, 0, l + w, 0, Look.hsl(look.hue, 0, 62), Look.hsl(look.hue, 100, 62), Shader.TileMode.CLAMP));
+        } else fill.setColor(TRACK);
+        c.drawRoundRect(new RectF(l, y - 8, l + w, y + 8), 8, 8, fill);
+        fill.setShader(null);
+        float x = l + 22 + (w - 44) * (value(k.id) - r[0]) / (r[1] - r[0]);
+        fill.setColor(look.accent);
+        c.drawCircle(x, y, 22, fill);
+        fill.setColor(WHITE);
+        c.drawCircle(x, y, 16, fill);
+    }
+
+    private void slide(Button k, float x) {
+        int[] r = range(k.id);
+        int v = Look.clamp(Math.round(r[0] + (x - k.box.left - 44) / 456 * (r[1] - r[0])), r[0], r[1]);
+        if (v == value(k.id)) return;
+        switch (k.id) {
+            case "hue": look.hue = v; break;
+            case "vivid": look.vivid = v; break;
+            case "size": look.size = v; break;
+            case "lift": look.lift = v; break;
+            default: look.strength = v;
+        }
+        repaint();
+    }
+
+    private void dot(Canvas c, float x, float y, float r, int color, boolean on) {
+        fill.setColor(color);
+        c.drawCircle(x, y, r, fill);
+        if (!on) return;
+        stroke.setColor(WHITE);
+        stroke.setStrokeWidth(3);
+        c.drawCircle(x, y, r + 5, stroke);
+    }
+
+    /** 꾸미기 안에서 끝나는 것. 나머지(저장·취소·처음으로·내 사진)는 MainActivity가 한다. */
+    private boolean choose(String id) {
+        int n = id.charAt(id.length() - 1) - '0';
+        if (id.startsWith("swatch")) { look.hue = Look.SWATCHES[n][0]; look.vivid = Look.SWATCHES[n][1]; }
+        else if (id.startsWith("mine")) {
+            if (n >= look.mine.size()) return true;
+            look.hue = look.mine.get(n)[0];
+            look.vivid = look.mine.get(n)[1];
+        } else if (id.startsWith("back")) look.back = n;
+        else if (id.equals("car2")) { listener.photo(); return true; }
+        else if (id.startsWith("car")) look.car = n;
+        else if (id.startsWith("fuel")) look.fuel = n + 1;
+        else if (id.equals("keep")) look.keep();
+        else return false;
+        repaint();
+        return true;
+    }
+
+    // ---- 누르기 ----
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        float x = e.getX() / scaleX, y = e.getY() / scaleY;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                held = false;
+                press(find(x, y));
+                if (pressed != null && editing && range(pressed.id) != null) slide(pressed, x);
+                else if (pressed != null) postDelayed(holding, 800);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (pressed == null) return true;
+                if (editing && range(pressed.id) != null) slide(pressed, x);
+                else if (!pressed.box.contains(x, y)) press(null);
+                return true;
+            case MotionEvent.ACTION_UP:
+                Button b = pressed;
+                press(null);
+                if (b == null || held || range(b.id) != null) return true;
+                if (!editing || !panel.contains(b) || !choose(b.id)) listener.tap(b.id);
+                return true;
+            default:
+                press(null);
+                return true;
+        }
+    }
+
+    private Button find(float x, float y) {
+        if (editing) for (Button b : panel) if (b.box.contains(x, y)) return b;
+        if (!editing && asking) for (Button b : ask) if (b.box.contains(x, y)) return b;
+        if ((editing || asking) && PANEL.contains(x, y)) return null;
+        for (Button b : home) if (b.box.contains(x, y)) return b;
+        return null;
+    }
+
+    private void press(Button b) {
+        removeCallbacks(holding);
+        if (pressed == b) return;
+        if (pressed != null) redraw(pressed.box);
+        pressed = b;
+        if (b != null) redraw(b.box);
+    }
+
+    private void hold() {
+        if (pressed == null) return;
+        held = true;
+        String id = pressed.id;
+        press(null);
+        listener.hold(id);
+    }
+
+    void ask(boolean on) {
+        if (on == asking) return;
+        press(null);
+        asking = on;
+        invalidate();
+    }
+
+    void edit(boolean on) {
+        press(null);
+        editing = on;
+        invalidate();
+    }
+
+    // ---- 그리기 도구 ----
+
+    private void card(Canvas c, RectF r, float radius, boolean on) {
+        fill.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, on ? look.onDark : look.card1, on ? look.on : look.card2, Shader.TileMode.CLAMP));
+        RectF in = new RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
+        c.drawRoundRect(in, radius, radius, fill);
+        fill.setShader(null);
+        stroke.setColor(on ? look.accent : look.line);
+        stroke.setStrokeWidth(2);
+        c.drawRoundRect(in, radius, radius, stroke);
+    }
+
+    private void key(Canvas c, Button b, boolean on) {
+        card(c, b.box, 20, on);
+        if (b != pressed) return;
+        fill.setColor(Look.alpha(look.accent, .28f));
+        c.drawRoundRect(b.box, 20, 20, fill);
+    }
+
+    /** 온도 − + 표시. 글꼴마다 굵기와 높이가 달라 선으로 그린다. */
+    private void sign(Canvas c, Button b) {
+        float x = b.box.centerX(), y = b.box.centerY();
+        stroke.setColor(look.text);
+        stroke.setStrokeWidth(3);
+        c.drawLine(x - 13, y, x + 13, y, stroke);
+        if (b.name.equals("+")) c.drawLine(x, y - 13, x, y + 13, stroke);
+    }
+
+    private void bar(Canvas c, float l, float t, float r, float h, float part, int color) {
+        fill.setColor(TRACK);
+        c.drawRoundRect(new RectF(l, t, r, t + h), h / 2, h / 2, fill);
+        if (part <= 0) return;
+        fill.setColor(color);
+        c.drawRoundRect(new RectF(l, t, l + Math.max(h, (r - l) * Math.min(1, part)), t + h), h / 2, h / 2, fill);
+    }
+
+    /** side: -1 왼쪽 맞춤, 0 가운데, 1 오른쪽. y는 글자 밑선. */
+    private void write(Canvas c, String s, float x, float y, float size, int color, Typeface face, int side) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        text.setColor(color);
+        text.setTextAlign(side < 0 ? Paint.Align.LEFT : side > 0 ? Paint.Align.RIGHT : Paint.Align.CENTER);
+        c.drawText(s, x, y, text);
+    }
+
+    private float fit(String s, float width, float size, float least, Typeface face) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        float w = text.measureText(s);
+        return w <= width ? size : Math.max(least, size * width / w);
+    }
+
+    private String cut(String s, float width, float size, float least, Typeface face) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        return TextUtils.ellipsize(s, text, width, TextUtils.TruncateAt.END).toString();
+    }
+
+    /** 안드로이드 4.4는 늘린 선을 흐리게 그려서, 아이콘을 실제 크기의 그림으로 만들어 두고 찍는다. */
+    private void icon(Canvas c, String name, float l, float t, int size) {
+        Bitmap b = icons.get(name + size);
+        if (b == null) {
+            try {
+                String s = svg.get(name);
+                if (s == null) svg.put(name, s = new String(bytes("icons/" + name + ".svg"), "UTF-8"));
+                MiniSvgDrawable d = MiniSvgDrawable.parse(tint(s, look));
+                b = Bitmap.createBitmap(Math.max(1, Math.round(size * scaleX)), Math.max(1, Math.round(size * scaleY)), Bitmap.Config.ARGB_8888);
+                d.setBounds(0, 0, b.getWidth(), b.getHeight());
+                d.draw(new Canvas(b));
+            } catch (Exception e) {
+                return;
+            }
+            icons.put(name + size, b);
+        }
+        c.drawBitmap(b, null, new RectF(l, t, l + size, t + size), picture);
+    }
+
+    /** 아이콘 파일의 색을 고른 색으로. 노란 계열(열·연료)은 어느 색에서나 노랗게 둔다. */
+    static String tint(String svg, Look look) {
+        StringBuffer out = new StringBuffer();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("#([0-9A-Fa-f]{6})\\b").matcher(svg);
+        while (m.find()) {
+            String was = m.group(1).toUpperCase(Locale.US);
+            int color;
+            if ("FBBF24 FDDC87 FEF2D3".contains(was)) color = Look.AMBER;
+            else if ("2DD4BF 60A5FA A78BFA 8B5CF6 94A3B8 CBD5E1 E2E8F0".contains(was)) color = look.accent;
+            else if ("0E4039 1A1730 1A1D24 1E3A8A 20242C".contains(was)) color = look.on;
+            else color = look.light;
+            m.appendReplacement(out, String.format(Locale.US, "#%06X", color & 0xFFFFFF));
+        }
+        return m.appendTail(out).toString();
+    }
+
+    /** 속도계 뒤 그림. 설정이 바뀔 때만 만들어 두고 그대로 찍는다. */
+    private Bitmap scene() {
+        Bitmap out = Bitmap.createBitmap(456, 400, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        boolean own = look.car == Look.PHOTO, cover = own && !Photo.cut(photo);
+        RectF box = cover ? new RectF(0, 0, 456, 400) : new RectF(17, own ? 177 : 157, 439, 361); // 내 사진은 지붕이 km/h에 닿지 않게
+        c.save();
+        c.translate(0, look.lift / 100f * box.height());
+        c.scale(look.size / 100f, look.size / 100f, box.centerX(), box.centerY());
+        if (!own) {
+            RadialGradient g = new RadialGradient(0, 0, 1, Look.alpha(look.accent, .55f), Look.alpha(look.accent, 0), Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setScale(211, 29);
+            m.postTranslate(box.centerX(), box.top + box.height() * .88f);
+            g.setLocalMatrix(m);
+            fill.setShader(g);
+            c.drawRect(box, fill);
+            fill.setShader(null);
+            c.drawBitmap(body, null, box, picture);
+            picture.setColorFilter(new PorterDuffColorFilter(look.accent, PorterDuff.Mode.SRC_IN));
+            c.drawBitmap(lights, null, box, picture);
+            picture.setColorFilter(null);
+            picture.setAlpha(128);
+            c.drawBitmap(lights, null, box, picture);
+            picture.setAlpha(255);
+        } else {
+            float w = photo.getWidth(), h = photo.getHeight();
+            float k = cover ? Math.max(box.width() / w, box.height() / h) : Math.min(box.width() / w, box.height() / h);
+            c.drawBitmap(photo, null, new RectF(box.centerX() - w * k / 2, cover ? box.centerY() - h * k / 2 : box.bottom - h * k, box.centerX() + w * k / 2, cover ? box.centerY() + h * k / 2 : box.bottom), picture);
+        }
+        c.restore();
+        int a = Math.round(255 * look.strength / 100f) << 24;
+        Paint mask = new Paint();
+        mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        mask.setShader(new LinearGradient(0, 0, 0, 400, new int[] {a, a, 0}, new float[] {0, .72f, 1}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, 456, 400, mask);
+        // 사진이 카드의 둥근 모서리 밖으로 나가지 않게
+        mask.setShader(null);
+        mask.setAntiAlias(true);
+        Bitmap round = Bitmap.createBitmap(456, 400, Bitmap.Config.ALPHA_8);
+        new Canvas(round).drawRoundRect(new RectF(0, 0, 456, 440), 20, 20, new Paint(Paint.ANTI_ALIAS_FLAG));
+        c.drawBitmap(round, 0, 0, mask);
+        return out;
+    }
+
+    private Bitmap asset(String name) {
+        try (InputStream in = getContext().getAssets().open(name)) {
+            return BitmapFactory.decodeStream(in);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private byte[] bytes(String name) throws IOException {
+        try (InputStream in = getContext().getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    private static String clock(Calendar now) { return String.format(Locale.US, "%d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)); }
+
+    private static String date(Calendar now) {
+        return (now.get(Calendar.MONTH) + 1) + "월 " + now.get(Calendar.DAY_OF_MONTH) + "일 (" + "일월화수목금토".charAt(now.get(Calendar.DAY_OF_WEEK) - 1) + ")";
+    }
+}

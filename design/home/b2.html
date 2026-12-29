@@ -1,0 +1,147 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>나 시안 2차</title><style>*{box-sizing:border-box;margin:0}body{background:#05080a;font-family:"Malgun Gothic",sans-serif;color:#eef6f5}
+.s{width:1920px;height:720px;padding:24px 40px;display:flex;flex-direction:column;gap:16px;background:radial-gradient(ellipse at 50% 120%,#06251f 0,#020506 60%);overflow:hidden;position:relative}
+.g{flex:1;min-height:0;display:grid;gap:20px}.col{display:flex;flex-direction:column;min-height:0;min-width:0}.col>.ck+*{margin-top:12px}.f{flex:1;min-height:0}.sp{flex:1}.mid{display:flex;align-items:center;justify-content:center}
+.card{background:linear-gradient(315deg,#0a1a1c,#0d1518);border:2px solid #17504a;border-radius:22px;padding:22px 26px}
+.k{background:linear-gradient(315deg,#0b2022,#0d1518);border:2px solid #17504a;border-radius:20px;display:flex;align-items:center;justify-content:center}
+.k.on{background:linear-gradient(315deg,#0f4f47,#0d2c2b);border-color:#2dd4bf}
+.ck{display:flex;align-items:center;justify-content:space-between;height:92px}.ck b{font-size:80px;font-weight:300;line-height:1}.ck span{font-size:25px;line-height:1.4;color:#5fd9c8;text-align:right}
+.song{display:flex;gap:26px;align-items:center}.art{flex:none;border-radius:18px;background:#12292b;display:flex;align-items:center;justify-content:center}.w{min-width:0}.src{font-size:24px;color:#5fd9c8}.t{font-size:52px;font-weight:700;margin:8px 0 6px}.s1{}.song .s{all:unset;font-size:28px;color:#9db0b4}
+.bar{height:12px;border-radius:6px;background:#26343a}.bar b{display:block;height:100%;border-radius:6px;background:#2dd4bf}.tm{display:flex;justify-content:space-between;font-size:22px;color:#9db0b4;margin:8px 0 14px}
+.mk{display:grid;grid-template-columns:10fr 13fr 10fr;gap:14px}.mk .main{background:#0f4f47;border-color:#2dd4bf}
+.tiles{display:grid;gap:14px}.tile{flex-direction:column;align-items:flex-start;padding:18px 22px}.tile .n{font-size:26px;font-weight:700;margin-top:16px;white-space:nowrap}.tile .v{font-size:22px;color:#5fd9c8;margin-top:6px}.lv{height:8px;display:flex;gap:8px;margin-top:14px}.lv u{width:32px;height:8px;border-radius:4px;background:#26343a}.lv u.f{flex:none;background:#f0b45a}
+.sq{flex-direction:column;gap:14px;font-size:27px}.dock{display:grid;gap:16px;height:84px}.pill{border-radius:42px;gap:16px;font-size:27px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:30px;margin-bottom:10px}.row .ln{display:flex;gap:14px;align-items:center}.row.sub{font-size:23px;color:#9db0b4;margin:12px 0 0}
+.gear{display:flex;justify-content:space-between;padding:0 40px}.gear i{font-style:normal;font-size:44px;font-weight:700;color:#46565c}.gear i.on{color:#2dd4bf}
+.strip{height:124px;display:grid;grid-template-columns:300px repeat(6,1fr) 300px;gap:14px}.mini{flex-direction:column;gap:9px;font-size:23px}
+.tp{display:grid;grid-template-columns:84px 1fr 84px;align-items:stretch}.tp .c{display:flex;flex-direction:column;align-items:center;justify-content:center}.tp small{font-size:22px;color:#9db0b4}.tp b{font-size:44px}.st{font-size:46px;font-weight:300;color:#5fd9c8}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;height:92px;margin-bottom:14px}.fan{display:grid;grid-template-columns:84px 1fr 84px;gap:24px;height:72px;margin-bottom:14px}.fan .c{display:flex;align-items:center;gap:18px;font-size:26px}.fan .bar{flex:1}
+.top{height:92px;display:grid;grid-template-columns:480px 1fr 400px 420px;gap:30px;align-items:center}.top .ck{gap:20px;justify-content:flex-start}.top .ck span{text-align:left}.spd{display:flex;align-items:baseline;justify-content:center;gap:14px}.spd b{font-size:88px;line-height:1}.spd span{font-size:26px;color:#9db0b4}.fl{display:flex;gap:18px;align-items:center}.fl>div{flex:1}.fl .row{margin-bottom:8px}.d{color:#9db0b4;font-size:25px}
+:root{--al:color-mix(in srgb,var(--a) 45%,white);--on:color-mix(in srgb,var(--a) 30%,var(--b));--ln:color-mix(in srgb,var(--a) 33%,var(--b));--c1:color-mix(in srgb,var(--a) 6%,var(--b1));--c2:color-mix(in srgb,var(--a) 10%,var(--b1));--a2:#f0b45a}
+.s{background:radial-gradient(ellipse at 50% 120%,color-mix(in srgb,var(--a) 14%,var(--b)) 0,var(--b) 60%)}.song .s{background:none}
+.card{background:linear-gradient(315deg,var(--c2),var(--c1));border-color:var(--ln)}.k{background:linear-gradient(315deg,var(--c2),var(--c1));border-color:var(--ln);cursor:pointer}
+.k.on,.mk .main{background:linear-gradient(315deg,var(--on),color-mix(in srgb,var(--a) 17%,var(--b)));border-color:var(--a)}
+.ck span,.src,.st{color:color-mix(in srgb,var(--a) 75%,white)}.bar{background:#2a363c}.bar b{background:var(--a)}.gear i{color:#6b7b81}.gear i.on{color:var(--a)}.art{background:var(--on)}
+.six{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr)}.six .sq{gap:10px;font-size:25px}
+.spdcard{position:relative;overflow:hidden;padding-top:12px}.spdcard>*{position:relative}.spdcard>#car{position:absolute;left:0;right:0;top:0;height:400px;overflow:hidden;-webkit-mask:linear-gradient(#000 72%,transparent)}#car>*{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}#car>.cw,#car>img.cut{left:17px;top:157px;width:422px;height:204px;object-fit:contain}.cw>*{position:absolute;left:0;top:0;width:100%;height:100%}
+.lt{background:var(--a);-webkit-mask:url(car/light.png) 0 0/100% 100%}.core{background:#fff;opacity:.5}.fl2{background:radial-gradient(ellipse 50% 14% at 50% 88%,color-mix(in srgb,var(--a) 55%,transparent),transparent)}.up #num text{transform:translate(200px,150px) scale(.78) translate(-200px,-222px)}.up #num text+text{transform:translateY(-88px)}
+#pn{position:absolute;left:520px;top:24px;width:1360px;height:532px;padding:20px 30px}#pn[hidden]{display:none}.hd{display:flex;gap:14px;align-items:center;height:64px;margin-bottom:8px}.hd>b{font-size:32px;flex:1}.b{height:64px;width:190px;font-size:25px;font-style:normal;border-radius:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:56px}.cols>div{display:grid;grid-template-columns:120px 1fr;grid-auto-rows:80px;align-items:center}.cols label{font-size:25px;color:#b4c2c6}.cols p{font-size:21px;line-height:1.5;color:#b4c2c6}.cols p b{color:#fff}
+.sw,.my,.my span{display:flex;justify-content:space-between;align-items:center}.my span{gap:16px}.sw i,.my u{width:46px;height:46px;border-radius:50%;cursor:pointer;border:3px solid transparent;background-clip:padding-box;outline:3px solid transparent}.sw i.sel,.my u.sel{outline-color:#fff}.my u{width:54px;height:54px}.my u.no{border:3px dashed #5a6a70;background:none}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);height:60px;border:2px solid var(--ln);border-radius:16px;overflow:hidden}.seg i{font-style:normal;font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer}.seg i.sel{background:var(--on);box-shadow:inset 0 0 0 2px var(--a);border-radius:14px;font-weight:700}
+input[type=range]{-webkit-appearance:none;width:100%;height:60px;background:none;margin:0}input[type=range]::-webkit-slider-runnable-track{height:16px;border-radius:8px;background:var(--tr,#2a363c)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:44px;margin-top:-14px;border-radius:50%;background:#fff;border:6px solid var(--a)}
+#h{--tr:linear-gradient(90deg,hsl(0 85% 62%),hsl(60 85% 62%),hsl(120 85% 62%),hsl(180 85% 62%),hsl(240 85% 62%),hsl(300 85% 62%),hsl(359 85% 62%))}</style><body style="overflow:hidden"><div class="s"><div class="g" style="grid-template-columns:460px 1fr 460px">
+<div class="card col spdcard"><div id="car"><div class="cw"><div class="fl2"></div><img src="car/body.png"><div class="lt"></div><div class="lt core"></div></div></div><div class="mid f"><svg viewBox="0 0 400 350" style="width:350px;position:relative"><path d="M69.89235226167523 330.1076477383248A184 184 0 1 1 330.1076477383248 330.1076477383248" stroke="#2a363c" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M69.89235226167523 330.1076477383248A184 184 0 0 1 32.90165601618503 122.96660829311325" stroke="var(--a)" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M81.20606076066 318.79393923934L91.10555569727165 308.8944443027283" stroke="#b4c2c6" stroke-width="3"/><text x="105.2476913210026" y="300.75230867899734" fill="#b4c2c6" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">0</text><path d="M44.7882385381038 264.29081663733496L57.72255199326182 258.93324858422375" stroke="#b4c2c6" stroke-width="3"/><path d="M32 199.99999999999997L46 199.99999999999997" stroke="#b4c2c6" stroke-width="3"/><text x="66" y="205.99999999999997" fill="#b4c2c6" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">40</text><path d="M44.788238538103826 135.7091833626649L57.722551993261845 141.06675141577614" stroke="#b4c2c6" stroke-width="3"/><path d="M81.20606076066002 81.20606076066001L91.1055556972717 91.10555569727167" stroke="#b4c2c6" stroke-width="3"/><text x="105.24769132100263" y="111.24769132100262" fill="#b4c2c6" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">80</text><path d="M135.70918336266493 44.788238538103826L141.0667514157762 57.722551993261845" stroke="#b4c2c6" stroke-width="3"/><path d="M200 32L200 46" stroke="#b4c2c6" stroke-width="3"/><text x="200" y="72" fill="#b4c2c6" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">120</text><path d="M264.29081663733507 44.788238538103826L258.93324858422386 57.722551993261845" stroke="#b4c2c6" stroke-width="3"/><path d="M318.79393923934 81.20606076066002L308.89444430272835 91.1055556972717" stroke="#b4c2c6" stroke-width="3"/><text x="294.7523086789974" y="111.24769132100263" fill="#b4c2c6" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">160</text><path d="M355.2117614618962 135.70918336266493L342.27744800673815 141.06675141577617" stroke="#ff8a7c" stroke-width="3"/><path d="M368 200L354 200" stroke="#ff8a7c" stroke-width="3"/><text x="334" y="206" fill="#ff8a7c" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">200</text><path d="M355.2117614618962 264.29081663733507L342.27744800673815 258.9332485842238" stroke="#ff8a7c" stroke-width="3"/><path d="M318.79393923934 318.79393923934L308.89444430272835 308.8944443027283" stroke="#ff8a7c" stroke-width="3"/><text x="294.7523086789974" y="300.75230867899734" fill="#ff8a7c" font-size="18" text-anchor="middle" stroke="#0009" stroke-width="4" paint-order="stroke">240</text><g id="num"><text x="200" y="222" fill="#fff" font-size="104" font-weight="700" text-anchor="middle">62</text><text x="200" y="262" fill="#b4c2c6" font-size="22" text-anchor="middle">km/h</text></g></svg></div><div class="gear"><i>P</i><i>R</i><i>N</i><i class="on">D</i></div><div style="height:18px"></div>
+<div class="row"><span class="ln"><svg style="width:34px;height:34px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <rect x="4" y="3.5" width="10" height="16.5" rx="1.6" fill="none" stroke="var(--a)" stroke-width="2" />
+  <rect x="6.6" y="6.4" width="4.8" height="4" rx="0.6" fill="none" stroke="var(--a2)" stroke-width="1.6" />
+  <line x1="2.5" y1="20.5" x2="15.5" y2="20.5" stroke="var(--a)" stroke-width="2" stroke-linecap="round" />
+  <path d="M14 9H16.6C17.4 9 18 9.6 18 10.4V16.4C18 17.3 18.7 18 19.5 18C20.3 18 21 17.3 21 16.4V8.2L18.6 5.6" fill="none" stroke="var(--a2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
+연료</span><b>74%</b></div><div class="bar"><b style="width:74%"></b></div><div class="row sub"><span>주행 가능 412 km</span><span>평균 12.8 km/L</span></div></div>
+<div class="card col"><div class="song"><div class="art" style="width:210px;height:210px"><svg style="width:84px;height:84px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M9 17.5V6L20 4V15.5" fill="none" stroke="var(--a)" stroke-width="2" />
+  <circle cx="6.5" cy="17.5" r="2.5" fill="none" stroke="var(--al)" stroke-width="2" />
+  <circle cx="17.5" cy="15.5" r="2.5" fill="none" stroke="var(--al)" stroke-width="2" />
+</svg>
+</div><div class="w"><div class="src">안드로이드 오토 · 재생 중</div><div class="t">밤편지</div><div class="s">아이유</div></div></div><div class="sp"></div><div class="prog"><div class="bar"><b style="width:38%"></b></div><div class="tm"><span>1:36</span><span>4:13</span></div></div>
+<div class="mk" style="height:120px"><div class="k"><svg style="width:46px;height:46px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 5V19" stroke="var(--a)" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5L9 12L19 18.5Z" fill="var(--a)"/></svg>
+</div><div class="k main"><svg style="width:54px;height:54px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.5 5.5L12 12L3.5 18.5Z" fill="var(--a)"/><path d="M15 6V18M20 6V18" stroke="var(--al)" stroke-width="2.4" stroke-linecap="round"/></svg>
+</div><div class="k"><svg style="width:46px;height:46px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 5V19" stroke="var(--a)" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5L15 12L5 18.5Z" fill="var(--a)"/></svg>
+</div></div></div>
+<div class="col"><div class="ck"><b>9:41</b><span>12월 29일 (화)<br>바깥 -3.5°</span></div><div class="tiles f six"><div class="k sq" ><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="7" y="10" width="34" height="24" rx="4" fill="var(--on)" stroke="var(--al)" stroke-width="2.4" />
+  <path d="M16 38H32M24 34V38" stroke="var(--al)" stroke-width="2.4" />
+  <circle cx="17" cy="22" r="4" fill="var(--a)" />
+  <path d="M25 18H35M25 24H33" stroke="var(--al)" stroke-width="2.2" />
+</svg>
+<span>안드로이드 오토</span></div><div class="k sq" ><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <path d="M24 7L39 40L24 33L9 40L24 7Z" fill="var(--a)" stroke="var(--al)" stroke-width="2" />
+</svg>
+<span>내비</span></div><div class="k sq" ><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M6.5 3.5H9.8L11.3 8L9.1 9.6C10.3 12 12 13.7 14.4 14.9L16 12.7L20.5 14.2V17.5C20.5 19.2 19.1 20.5 17.3 20.4C10.1 19.9 4.1 13.9 3.6 6.7C3.5 4.9 4.8 3.5 6.5 3.5Z" fill="none" stroke="var(--a)" stroke-width="2" />
+</svg>
+<span>전화</span></div><div class="k sq" ><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="8" y="16" width="32" height="22" rx="4" fill="var(--on)" stroke="var(--a)" stroke-width="2.4" />
+  <path d="M14 16L32 8" stroke="var(--al)" stroke-width="2.4" />
+  <circle cx="18" cy="27" r="5" fill="var(--a)" />
+  <path d="M28 24H35M28 30H35" stroke="var(--al)" stroke-width="2.2" />
+</svg>
+<span>라디오</span></div><div class="k sq" ><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="8" y="13" width="32" height="22" rx="4" fill="var(--on)" stroke="var(--a2)" stroke-width="2.4" />
+  <path d="M20 18L13 24L20 30" stroke="var(--a2)" stroke-width="2.6" fill="none" />
+  <path d="M14 24H35" stroke="var(--a2)" stroke-width="2.6" />
+</svg>
+<span>순정 홈</span></div><div class="k sq" id="open"><svg style="width:42px;height:42px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3C7 3 3 6.8 3 11.5C3 16 6.6 19 10 19C11.2 19 11.6 18.2 11.3 17.3C10.9 16.2 11.6 15 12.9 15H15.5C18.6 15 21 12.9 21 10.2C21 6.2 17 3 12 3Z" fill="none" stroke="var(--a)" stroke-width="2"/><circle cx="7.5" cy="11" r="1.5" fill="var(--a2)"/><circle cx="10.5" cy="7.5" r="1.5" fill="var(--al)"/><circle cx="15" cy="7.5" r="1.5" fill="var(--a)"/></svg>
+<span>화면 꾸미기</span></div></div></div></div>
+<div class="strip"><div class="tp"><div class="k st">−</div><div class="c"><small>운전석</small><b>24.0°</b></div><div class="k st">+</div></div><div class="k mini on"><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M7 18V7C7 5.5 8 4 9.5 4H11C12 4 12.5 5 12.5 6L11.5 13H17.5C18.8 13 19.5 14 19.5 15.2V17.5C19.5 18.3 18.8 19 18 19H8.5C7.6 19 7 18.6 7 18Z" fill="none" stroke="var(--a)" stroke-width="2" />
+  <path d="M5 10C4.2 11 4.2 12 5 13C5.8 14 5.8 15 5 16" fill="none" stroke="var(--a2)" stroke-width="1.8" />
+  <line x1="8" y1="21" x2="18" y2="21" stroke="var(--al)" stroke-width="2" />
+</svg>
+<span>운전석 3단</span></div><div class="k mini on"><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9" fill="none" stroke="var(--a)" stroke-width="2.2" />
+  <circle cx="12" cy="12" r="2.2" fill="var(--al)" stroke="var(--a)" stroke-width="1.5" />
+  <line x1="3.6" y1="10.5" x2="9.8" y2="11.6" stroke="var(--al)" stroke-width="2" />
+  <line x1="20.4" y1="10.5" x2="14.2" y2="11.6" stroke="var(--al)" stroke-width="2" />
+  <line x1="12" y1="14.2" x2="12" y2="20.8" stroke="var(--al)" stroke-width="2" />
+</svg>
+<span>핸들 열선</span></div><div class="k mini on"><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <circle cx="24" cy="24" r="14" stroke="var(--a)" stroke-width="2.5" fill="none" />
+  <path d="M24 10V38M10 24H38M14 14L34 34M34 14L14 34" stroke="var(--al)" stroke-width="2.2" />
+  <circle cx="24" cy="24" r="5" fill="var(--on)" stroke="var(--al)" stroke-width="2" />
+</svg>
+<span>자동</span></div><div class="k mini "><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3V21M4.2 7.5L19.8 16.5M4.2 16.5L19.8 7.5" stroke="var(--a)" stroke-width="2" stroke-linecap="round"/><path d="M9.5 4.5L12 6.5L14.5 4.5M9.5 19.5L12 17.5L14.5 19.5" fill="none" stroke="var(--al)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span>에어컨</span></div><div class="k mini "><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="12" rx="2.5" fill="none" stroke="var(--a)" stroke-width="2"/><path d="M7 9.5H17M7 12.5H17" stroke="var(--al)" stroke-width="1.8" stroke-linecap="round"/><path d="M8 20.5C9 19.5 10 21.5 11 20.5S13 19.5 14 20.5 16 21.5 17 20.5" fill="none" stroke="var(--a2)" stroke-width="1.6" stroke-linecap="round"/></svg>
+<span>뒷유리</span></div><div class="k mini "><svg style="width:40px;height:40px;flex:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M7 18V7C7 5.5 8 4 9.5 4H11C12 4 12.5 5 12.5 6L11.5 13H17.5C18.8 13 19.5 14 19.5 15.2V17.5C19.5 18.3 18.8 19 18 19H8.5C7.6 19 7 18.6 7 18Z" fill="none" stroke="var(--a)" stroke-width="2" />
+  <path d="M5 10C4.2 11 4.2 12 5 13C5.8 14 5.8 15 5 16" fill="none" stroke="var(--a2)" stroke-width="1.8" />
+  <line x1="8" y1="21" x2="18" y2="21" stroke="var(--al)" stroke-width="2" />
+</svg>
+<span>조수석 꺼짐</span></div><div class="tp"><div class="k st">−</div><div class="c"><small>조수석</small><b>24.0°</b></div><div class="k st">+</div></div></div>
+<div id="pn" class="card" hidden><div class="hd"><b>화면 꾸미기</b><div class="k b" id="reset">처음으로</div><div class="k b" id="cancel">취소</div><div class="k b on" id="save">저장</div></div>
+<div class="cols"><div>
+<label>전체 색</label><div class="sw" id="sw"></div>
+<label>색 고르기</label><input type="range" id="h" min="0" max="359">
+<label>선명하게</label><input type="range" id="st" min="0" max="100">
+<label>배경</label><div class="seg" id="bg"><i data-v="black">검정</i><i data-v="gray">진회색</i><i data-v="tint">고른 색</i></div>
+<label>내 색</label><div class="my"><span id="my"></span><i class="k b" id="keep">지금 색 담기</i></div></div>
+<div>
+<label>차량 사진</label><div class="seg" id="cm"><i data-v="none">없음</i><i data-v="draw">스포티지</i><i data-v="photo">내 사진</i></div>
+<label>크기</label><input type="range" id="cs" min="60" max="200">
+<label>위아래</label><input type="range" id="cy" min="-50" max="50">
+<label>진하기</label><input type="range" id="co" min="10" max="100">
+<label>사진 넣기</label><p>USB의 <b>CarLauncher</b> 폴더에 <b>car.png</b>로 넣고<br>꽂은 뒤 '내 사진'을 누르면 됩니다</p></div></div></div>
+<input type="file" id="fi" accept="image/*" hidden></div><script>(function app() {
+  const $ = i => document.getElementById(i), q = new URLSearchParams(location.search), demo = q.has('demo'), KEY = 'carlauncher-look';
+  const base = { h: 172, st: 66, bg: 'black', cm: 'draw', cs: 100, cy: 0, co: 100, my: [] };
+  const sw = [[172, 66], [205, 90], [225, 95], [265, 88], [320, 80], [355, 95], [22, 95], [45, 92], [130, 55], [200, 6]];
+  const bgs = { black: ['#020506', '#101619'], gray: ['#15191c', '#20262a'] };
+  let L = { ...base }, back, img = '';
+  try { if (!demo) { L = { ...base, ...JSON.parse(localStorage[KEY] || '{}') }; img = localStorage[KEY + '-img'] || ''; } } catch (e) {}
+  if (demo) for (const [k, v] of q) if (k in base && k !== 'my') L[k] = isNaN(v) ? v : +v;
+  const col = (h, s) => `hsl(${h} ${s}% ${s < 15 ? 88 : 62}%)`, draw = $('car').innerHTML;
+  function show() {
+    const r = document.documentElement.style, b = bgs[L.bg] || [`hsl(${L.h} ${L.st * .5}% 7%)`, `hsl(${L.h} ${L.st * .45}% 12%)`];
+    r.setProperty('--a', col(L.h, L.st)); r.setProperty('--b', b[0]); r.setProperty('--b1', b[1]);
+    $('st').style.setProperty('--tr', `linear-gradient(90deg,hsl(${L.h} 0% 62%),hsl(${L.h} 100% 62%))`);
+    for (const k of ['h', 'st', 'cs', 'cy', 'co']) $(k).value = L[k];
+    for (const k of ['bg', 'cm']) for (const i of $(k).children) i.classList.toggle('sel', i.dataset.v === L[k]);
+    $('sw').innerHTML = sw.map(([h, s]) => `<i class="${h === L.h && s === L.st ? 'sel' : ''}" data-c="${h},${s}" style="background-color:${col(h, s)}"></i>`).join('');
+    $('my').innerHTML = [0, 1, 2].map(i => L.my[i] ? `<u class="${L.my[i][0] === L.h && L.my[i][1] === L.st ? 'sel' : ''}" data-c="${L.my[i]}" style="background-color:${col(...L.my[i])}"></u>` : '<u class="no"></u>').join('');
+    const c = $('car'); c.innerHTML = L.cm === 'draw' ? draw : L.cm === 'photo' && img ? `<img class="${img.startsWith('data:image/png') ? 'cut' : ''}" src="${img}">` : '';
+    c.parentNode.classList.toggle('up', !!c.firstElementChild); c.style.opacity = L.co / 100; if (c.firstElementChild) c.firstElementChild.style.transform = `translateY(${L.cy}%) scale(${L.cs / 100})`;
+  }
+  const set = o => { Object.assign(L, o); show(); };
+  for (const k of ['h', 'st', 'cs', 'cy', 'co']) $(k).oninput = e => set({ [k]: +e.target.value });
+  for (const k of ['sw', 'my']) $(k).onclick = e => { const c = e.target.dataset.c; if (c) { const [h, s] = c.split(',').map(Number); set({ h, st: s }); } };
+  $('bg').onclick = e => e.target.dataset.v && set({ bg: e.target.dataset.v });
+  $('cm').onclick = e => { const v = e.target.dataset.v; if (v === 'photo') $('fi').click(); else if (v) set({ cm: v }); };
+  $('fi').onchange = e => { const f = e.target.files[0]; if (!f) return; const i = new Image(); i.onload = () => { const k = Math.min(1, 920 / i.width), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); const cut = c.getContext('2d').getImageData(1, 1, 1, 1).data[3] < 20; img = cut ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .85); set({ cm: 'photo', cs: 100, cy: 0, co: cut ? 100 : 60 }); }; i.src = URL.createObjectURL(f); e.target.value = ''; };
+  $('keep').onclick = () => { const n = [L.h, L.st]; if (!L.my.some(m => m + '' === n + '')) set({ my: [...L.my, n].slice(-3) }); };
+  $('open').onclick = () => { back = JSON.stringify([L, img]); $('pn').hidden = false; };
+  $('cancel').onclick = () => { if (back) [L, img] = JSON.parse(back); $('pn').hidden = true; show(); };
+  $('reset').onclick = () => set({ ...base, my: L.my });
+  $('save').onclick = () => { try { if (!demo) { localStorage[KEY] = JSON.stringify(L); localStorage[KEY + '-img'] = img; } } catch (e) {} $('pn').hidden = true; };
+  if (q.has('open')) $('open').onclick();
+  show();
+})()</script></body></html>

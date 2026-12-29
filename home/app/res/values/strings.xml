@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">차량 홈</string>
+    <color name="back">#FF020506</color>
+    <style name="Home" parent="@android:style/Theme.Holo.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>
