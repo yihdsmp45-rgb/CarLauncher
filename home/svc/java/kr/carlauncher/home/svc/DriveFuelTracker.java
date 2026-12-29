@@ -27,6 +27,12 @@ final class DriveFuelTracker {
     private final File tmpFile;
     private double totalDistKm;
     private double totalFuelL;
+    /** 우리 앱 추가: 설치한 뒤 모든 주행의 합. 주행이 바뀌어도 지우지 않는다. */
+    private double allDistKm, allFuelL;
+    /** 계기판 누적 정보에서 이어받았는지. */
+    private boolean seeded;
+    /** 2026-12-29 계기판: 주행거리 73389.5km일 때 누적 63602km, 18.8km/L. */
+    private static final double SEED_ODO = 73389.5, SEED_KM = 63602, SEED_KMPL = 18.8;
     private double segDistKm;
     private int segmentCount;
     private boolean hasBaselineSlot;
@@ -98,6 +104,8 @@ final class DriveFuelTracker {
             double kmPerL = termFci / 10.0;
             totalDistKm += segDistKm;
             totalFuelL += segDistKm / kmPerL;
+            allDistKm += segDistKm;
+            allFuelL += segDistKm / kmPerL;
             segmentCount++;
         }
         segDistKm = 0;
@@ -112,6 +120,20 @@ final class DriveFuelTracker {
         if (totalDistKm < MIN_SEG_DIST_KM || totalFuelL <= 0) return "--";
         double v = Math.min(totalDistKm / totalFuelL, 99.9);
         return String.format(Locale.US, "%.1f", v);
+    }
+
+    /** 총 누적을 계기판 값에서 한 번만 이어받는다. 다른 차이거나 너무 늦게 깔면 앱이 쌓은 값만 쓴다. */
+    synchronized void startFromCluster(double odoKm) {
+        if (seeded || odoKm < SEED_ODO || odoKm > SEED_ODO + 2000) return;
+        allDistKm = SEED_KM + odoKm - SEED_ODO;
+        allFuelL = allDistKm / SEED_KMPL;
+        seeded = true;
+        saveLocked(System.currentTimeMillis());
+    }
+
+    synchronized String getAllFuelFormatted() {
+        if (allDistKm < MIN_SEG_DIST_KM || allFuelL <= 0) return "--";
+        return String.format(Locale.US, "%.1f", Math.min(allDistKm / allFuelL, 99.9));
     }
 
     synchronized void flush() {
@@ -136,6 +158,9 @@ final class DriveFuelTracker {
             p.load(in);
             totalDistKm = parseDouble(p.getProperty("totalDistKm"), 0);
             totalFuelL = parseDouble(p.getProperty("totalFuelL"), 0);
+            allDistKm = parseDouble(p.getProperty("allDistKm"), totalDistKm); // 1.4까지는 없던 값: 지금 주행부터 쌓는다
+            allFuelL = parseDouble(p.getProperty("allFuelL"), totalFuelL);
+            seeded = "1".equals(p.getProperty("seeded"));
             segmentCount = (int) parseLong(p.getProperty("segmentCount"), 0);
             lastActiveWallMs = parseLong(p.getProperty("lastActiveWallMs"), 0);
         } catch (IOException e) {
@@ -148,6 +173,10 @@ final class DriveFuelTracker {
         }
         if (totalDistKm < 0 || totalFuelL < 0 || Double.isNaN(totalDistKm) || Double.isNaN(totalFuelL)) {
             resetLocked();
+        }
+        if (!(allDistKm >= 0) || !(allFuelL >= 0) || Double.isInfinite(allDistKm) || Double.isInfinite(allFuelL)) {
+            allDistKm = allFuelL = 0;
+            seeded = false;
         }
         if (wallMs >= MIN_VALID_WALL_MS && lastActiveWallMs >= MIN_VALID_WALL_MS
                 && wallMs - lastActiveWallMs > RESET_OFF_MS) {
@@ -162,6 +191,9 @@ final class DriveFuelTracker {
         Properties p = new Properties();
         p.setProperty("totalDistKm", String.format(Locale.US, "%.6f", totalDistKm));
         p.setProperty("totalFuelL", String.format(Locale.US, "%.6f", totalFuelL));
+        p.setProperty("allDistKm", String.format(Locale.US, "%.6f", allDistKm));
+        p.setProperty("allFuelL", String.format(Locale.US, "%.6f", allFuelL));
+        p.setProperty("seeded", seeded ? "1" : "0");
         p.setProperty("segmentCount", Integer.toString(segmentCount));
         p.setProperty("lastActiveWallMs", Long.toString(lastActiveWallMs));
         FileOutputStream out = null;

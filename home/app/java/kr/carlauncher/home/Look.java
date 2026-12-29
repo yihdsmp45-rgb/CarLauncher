@@ -10,15 +10,15 @@ final class Look {
     static final int NONE = 0, CAR = 1, PHOTO = 2;       // 차량 사진
     static final int[][] SWATCHES = {{172, 66}, {205, 90}, {225, 95}, {265, 88}, {320, 80}, {355, 95}, {22, 95}, {45, 92}, {130, 55}, {200, 6}};
     /** 유종. 0은 아직 안 고름. FUELS는 고르는 버튼의 글자, LABELS는 연료 칸의 글자. */
-    static final int HYBRID = 4;
+    static final int GASOLINE = 1, HYBRID = 4;
     static final String[] FUELS = {"", "휘발유", "디젤", "LPG", "하이브리드"}, LABELS = {"연료", "휘발유", "경유", "LPG", "연료"};
     static final int AMBER = 0xFFF0B45A;
 
     int hue = 172, vivid = 66, back = BLACK, car = CAR, size = 100, lift = 0, strength = 100, fuel = 0;
     final List<int[]> mine = new ArrayList<>();
 
-    /** 고른 색, 밝은 것, 켜진 버튼, 켜진 버튼 어두운 쪽, 테두리, 카드 두 색, 바탕, 글자로 쓰는 고른 색, 바탕 아래쪽 빛. */
-    int accent, light, on, onDark, line, card1, card2, base, text, glow;
+    /** 고른 색, 밝은 것, 켜진 버튼, 켜진 버튼 어두운 쪽, 테두리, 카드 두 색, 바탕, 글자로 쓰는 고른 색, 바탕 아래쪽 빛, 막대의 빈 자리. */
+    int accent, light, on, onDark, line, card1, card2, base, text, glow, track;
 
     Look() { colors(); }
 
@@ -77,6 +77,7 @@ final class Look {
         card1 = mix(accent, lift, .06f);
         card2 = mix(accent, lift, .10f);
         glow = mix(accent, base, .14f);
+        track = mix(0xFFFFFFFF, card2, .12f);
     }
 
     static int accent(int hue, int vivid) { return hsl(hue, vivid, vivid < 15 ? 88 : 62); }

@@ -57,11 +57,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 1;
+    private static final int EXPECTED_APP_VERSION_CODE = 8;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
-            "seat_heat_driver_cycle", "seat_heat_passenger_cycle",
+            "seat_heat_driver_set", "seat_heat_passenger_set", "seat_vent_driver_set", "seat_vent_passenger_set",
             "climate_driver_temp_up", "climate_driver_temp_down", "climate_passenger_temp_up", "climate_passenger_temp_down",
             "media_prev", "media_next", "media_play_pause", "volume_mute_toggle"));
     private static final int MAX_IPC_LINE_BYTES = 16384;
@@ -105,6 +105,7 @@ public final class HomeSwitcher {
     private final VehicleQueryClient vehicleClient = new VehicleQueryClient();
     private final DirectCarServiceBridge directCar = new DirectCarServiceBridge();
     private final Map<String, String> hmgCachedValues = new LinkedHashMap<String, String>();
+    private long lastSpeedMs;
     private final Map<String, String> directFastValues = new LinkedHashMap<String, String>();
     private final Map<String, String> directExtValues = new LinkedHashMap<String, String>();
     private final Map<String, String> mergedVehicleValues = new LinkedHashMap<String, String>();
@@ -650,6 +651,14 @@ public final class HomeSwitcher {
         if ("VEHICLE".equals(cmd)) {
             return buildVehicleResponse();
         }
+        if ("SAVE_CHECK".equals(cmd)) {
+            Map<String, String> now;
+            synchronized (liveVehicleLock) {
+                now = new LinkedHashMap<String, String>(mergedVehicleValues);
+            }
+            String why = CheckFile.save(directCar.describe(now));
+            return new JSONObject().put("ok", why.isEmpty()).put("message", why.isEmpty() ? "USB에 저장했습니다" : why);
+        }
         if ("HMGAPI_MODS".equals(cmd)) {
             return handleListHmgApiLauncherEntries();
         }
@@ -1151,6 +1160,13 @@ public final class HomeSwitcher {
                             directCar.pollExtended(extFresh);
                         }
                         synchronized (liveVehicleLock) {
+                            // 차가 속도를 더 주지 않으면 마지막 속도를 남기지 않는다(멈췄는데 달리는 것으로 보임)
+                            if (fastFresh.containsKey("speed")) {
+                                lastSpeedMs = loopStartMs;
+                            } else if (loopStartMs - lastSpeedMs > 1500L) {
+                                directFastValues.remove("speed");
+                                directFastValues.remove("moving");
+                            }
                             if (!fastFresh.isEmpty()) {
                                 directFastValues.putAll(fastFresh);
                             }

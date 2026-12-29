@@ -209,6 +209,106 @@ final class DirectCarServiceBridge {
         return spd == null || Float.isNaN(spd) || spd < 0f || spd >= 400f ? Float.NaN : spd;
     }
 
+    // ---- 우리 앱 추가: 점검 기록. 차마다 이름이 달라 읽기 항목을 이름으로 찾는다 ----
+
+    private static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("^(get|is|has|remain)[A-Z_].*");
+    private static final java.util.regex.Pattern SKIP = java.util.regex.Pattern.compile("(?i)request|set[A-Z]|transaction|vin|serial|phone|address");
+    private static final java.util.regex.Pattern WORDS = java.util.regex.Pattern.compile("(?i)tire|tyre|tpms|press|seat|vent|gear|shift|trans(m|_)|soc|bat|charg|speed|moving|fuel|fci|fcu|econ|consum");
+
+    /** 인자가 없고 숫자를 돌려주는 읽기 항목만. 돌려주는 값이 없는 get…은 차에 요청을 보내는 것이라 뺀다. */
+    private java.util.TreeSet<String> readable(String iface, boolean hcan, java.util.regex.Pattern words) {
+        java.util.TreeSet<String> names = new java.util.TreeSet<String>();
+        try {
+            for (Method m : Class.forName(iface, false, getInterfaceLoader(hcan)).getMethods()) {
+                Class<?> r = m.getReturnType();
+                if (m.getParameterTypes().length == 0 && r.isPrimitive() && r != void.class && READS.matcher(m.getName()).matches()
+                        && words.matcher(m.getName()).find() && !SKIP.matcher(m.getName()).find()) names.add(m.getName());
+            }
+        } catch (Throwable ignored) {
+            // 이 차에 없는 서비스
+        }
+        return names;
+    }
+
+    /** 순간연비를 찾는다. */
+    private static final java.util.regex.Pattern ECO = java.util.regex.Pattern.compile("(?i)fuel|fci|fcu|econom|mileage|instant|consum");
+
+    /** 차의 모든 서비스와 hcan 묶음에서 연비와 관련된 이름을 찾아 적는다. 이름만 보고 부르지는 않는다. */
+    private void findNames(StringBuilder s) {
+        java.util.TreeSet<String> ifaces = new java.util.TreeSet<String>();
+        s.append("\n[모든 서비스의 연비 이름]\n");
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            for (String name : (String[]) sm.getMethod("listServices").invoke(null)) {
+                try {
+                    IBinder b = (IBinder) sm.getMethod("checkService", String.class).invoke(null, name);
+                    String d = b == null ? null : b.getInterfaceDescriptor();
+                    if (d == null || d.isEmpty()) continue;
+                    ifaces.add(d);
+                    if (d.contains("hkmc") || d.contains("daudio") || ECO.matcher(name + d).find()) s.append("서비스 ").append(name).append(" : ").append(d).append('\n');
+                } catch (Throwable ignored) {
+                    // 답하지 않는 서비스
+                }
+            }
+        } catch (Throwable t) {
+            s.append(t).append('\n');
+        }
+        for (String d : new java.util.ArrayList<String>(ifaces)) if (d.endsWith("Service")) ifaces.add(d.substring(0, d.length() - 7) + "Listener");
+        ClassLoader hcan = getInterfaceLoader(true);
+        try {
+            dalvik.system.DexFile dex = new dalvik.system.DexFile(JAR_HSCAN);
+            for (java.util.Enumeration<String> e = dex.entries(); e.hasMoreElements(); ) ifaces.add(e.nextElement());
+        } catch (Throwable t) {
+            s.append("hcan 묶음: ").append(t).append('\n');
+        }
+        for (String d : ifaces) {
+            try {
+                Class<?> c = Class.forName(d, false, hcan);
+                for (Method m : c.getDeclaredMethods()) if (ECO.matcher(m.getName()).find()) s.append(m.toGenericString()).append('\n');
+                for (Field f : c.getDeclaredFields()) {
+                    if (!ECO.matcher(f.getName()).find()) continue;
+                    s.append(f.toGenericString());
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.getType().isPrimitive()) {
+                        f.setAccessible(true);
+                        s.append(" = ").append(f.get(null));
+                    }
+                    s.append('\n');
+                }
+            } catch (Throwable ignored) {
+                // 이 서비스의 정의가 우리 쪽에 없음
+            }
+        }
+    }
+
+    /** USB에 남길 점검 글. 읽기만 하고 차에 아무것도 보내지 않는다. */
+    String describe(Map<String, String> now) {
+        StringBuilder s = new StringBuilder("[지금 값]\n");
+        for (Map.Entry<String, String> e : new java.util.TreeMap<String, String>(now).entrySet()) s.append(e.getKey()).append(" = ").append(e.getValue()).append('\n');
+        String[][] from = {{SVC_HSCAN, IFACE_HSCAN, "1"}, {SVC_BCM, IFACE_BCM, ""}, {SVC_USM, IFACE_USM, ""}, {SVC_SYSTEM, IFACE_SYSTEM, ""}, {SVC_HEV, IFACE_HEV, ""}};
+        for (String[] f : from) {
+            boolean hcan = !f[2].isEmpty();
+            s.append("\n[").append(f[1]).append("]\n");
+            for (String m : readable(f[1], hcan, WORDS)) s.append(m).append(" = ").append(callNumericNoArgAsFloat(f[0], f[1], m, hcan)).append('\n');
+        }
+        // 계기판의 누적 연비를 직접 읽을 수 있는지 견줘 본다. 우리 앱이 계산한 hev.all_fuel과 헷갈리지 말 것
+        s.append("\n[누적 연비 후보]\n");
+        String tmu = "com.hkmc.tmu.ITMUService";
+        for (String m : new String[]{"getEngineAverageFuelEconomy", "getEngFuelRate"}) s.append(m).append(" = ").append(callNumericNoArgAsFloat("com.hkmc.micom.tmu", tmu, m, false)).append('\n');
+        s.append("realTimeFuel = ").append(callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "realTimeFuel", true)).append('\n');
+        for (String m : new String[]{"getCurrentFuelEconomy", "get10sFuelEconomy"}) s.append(m).append("(0) = ").append(callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, m, (byte) 0, true)).append('\n');
+        s.append("\n[HEVFlag]\n");
+        try {
+            for (Field f : Class.forName("com.hkmc.hev.HEVManager$HEVFlag", false, getInterfaceLoader(false)).getFields()) {
+                if (f.getType() == int.class && java.lang.reflect.Modifier.isStatic(f.getModifiers()))
+                    s.append(f.getName()).append(" = ").append(callIntArgInt(SVC_HEV, IFACE_HEV, "getHEVStatus", f.getInt(null), false)).append('\n');
+            }
+        } catch (Throwable t) {
+            s.append("없음\n");
+        }
+        findNames(s);
+        return s.toString();
+    }
+
     void pollFast(Map<String, String> out) {
         // HSCAN: Speed, Moving, Steering Angle (navi_getSasAngleVal), Accel & Brake
         Float spd = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getCarSpeed", (byte) 0, true);
@@ -1655,10 +1755,14 @@ final class DirectCarServiceBridge {
                 fresh.put("hev.mode_text", HEV_MODE_TEXT_KO[mode]);
             }
         }
+        Integer ready = readHevFlag("HEV_RDY", -1); // 계기판의 READY
+        if (ready != null && (ready == 0 || ready == 1)) fresh.put("hev.ready", String.valueOf(ready));
         Integer bars = readHevFlag("CHARGE_STATE", 7);
         if (bars != null && bars >= 0 && bars < 0xFF) {
             fresh.put("hev.battery_level", String.valueOf(bars));
         }
+        Integer soc = readHevFlag("DISPLAY_SOC", -1); // 0.5% 단위(200이 가득), 255는 없음
+        if (soc != null && soc > 0 && soc <= 200) fresh.put("hev.battery_soc", String.valueOf(soc));
         Integer evUse = readHevFlag("ELECTRIC_MOTOR_USAGE", 5);
         if (evUse != null && evUse >= 0 && evUse <= 100) {
             fresh.put("hev.ev_usage", String.valueOf(evUse));
@@ -1677,7 +1781,10 @@ final class DirectCarServiceBridge {
         DriveFuelTracker fuel = driveFuelTracker;
         if (fuel != null) {
             if (slot != null && term != null) fuel.onHevSegmentSample(slot, term, System.currentTimeMillis());
+            Integer odo = readHevFlag("ODOMETER", -1);
+            if (odo != null) fuel.startFromCluster(odo / 10.0);
             fresh.put("hev.drive_fuel", fuel.getDriveFuelFormatted());
+            fresh.put("hev.all_fuel", fuel.getAllFuelFormatted());
         }
         lastHevStatus.clear();
         lastHevStatus.putAll(fresh);
@@ -2022,6 +2129,7 @@ final class DirectCarServiceBridge {
             if (tx.returnType == float.class) {
                 return Float.valueOf(reply.readFloat());
             }
+            if (tx.returnType == double.class) return Float.valueOf((float) reply.readDouble());
             return Float.valueOf((float) reply.readInt());
         } catch (Throwable t) {
             invalidateBinderIfDead(svc, b);

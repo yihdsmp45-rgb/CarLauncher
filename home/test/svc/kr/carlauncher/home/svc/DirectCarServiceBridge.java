@@ -20,13 +20,18 @@ final class DirectCarServiceBridge {
     void initDriveFuel(java.io.File dir) { }
     void flushDriveFuel() { }
     void pollDriveFuelBackground() { }
+    String describe(Map<String, String> now) { return "시험 " + now + "\n"; }
     void pollFast(Map<String, String> out) { out.putAll(read()); }
-    void pollExtended(Map<String, String> out) { out.putAll(read()); }
+    void pollExtended(Map<String, String> out) { Map<String, String> v = read(); v.remove("speed"); v.remove("moving"); out.putAll(v); } // 진짜 차처럼 속도는 pollFast에서만
 
     CommandReply executeCommand(String cmd, String arg, Map<String, String> latest) {
-        try (FileWriter w = new FileWriter("/data/local/tmp/fake.log", true)) { w.write(cmd + "\n"); } catch (Exception e) { return new CommandReply(false, "" + e); }
+        try (FileWriter w = new FileWriter("/data/local/tmp/fake.log", true)) { w.write(cmd + " " + arg + "\n"); } catch (Exception e) { return new CommandReply(false, "" + e); }
         Map<String, String> v = read();
         if ("1".equals(v.get("refuse"))) return new CommandReply(false, "DATC unavailable");
+        if (cmd.startsWith("seat_") && cmd.endsWith("_set")) { // 차처럼 하나를 켜면 다른 하나는 꺼진다
+            String who = cmd.contains("driver") ? "driver" : "passenger", kind = cmd.startsWith("seat_heat") ? "seat_heat." : "seat_vent.";
+            v.put("seat_heat." + who, "0"); v.put("seat_vent." + who, "0"); v.put(kind + who, arg);
+        }
         if (cmd.equals("climate_ac_toggle")) v.put("climate.ac", "1".equals(v.get("climate.ac")) ? "0" : "1");
         if (cmd.equals("climate_driver_temp_up")) v.put("climate.driver_temp", "" + (Float.parseFloat(v.get("climate.driver_temp")) + .5f));
         try (FileWriter w = new FileWriter(FILE)) { for (Map.Entry<String, String> e : v.entrySet()) w.write(e.getKey() + "=" + e.getValue() + "\n"); } catch (Exception e) { return new CommandReply(false, "" + e); }

@@ -74,6 +74,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
         front = false;
         handler.removeCallbacks(tick);
         telemetry.stop();
+        dash.seat("");
         if (dash.editing) cancel();
         super.onPause();
     }
@@ -90,15 +91,18 @@ public final class MainActivity extends Activity implements Dash.Listener {
     /** 이미 떠 있을 때 HOME을 누르면 꾸미기를 닫는다. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        dash.seat("");
         if (dash.editing) cancel();
     }
 
     /** 홈이라 뒤로 갈 곳이 없다. */
-    @Override public void onBackPressed() { if (dash.editing) cancel(); }
+    @Override public void onBackPressed() { dash.seat(""); if (dash.editing) cancel(); }
 
     @Override public void onWindowFocusChanged(boolean has) { if (has) fullScreen(); }
 
     private void fullScreen() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN); }
+
+    void note(String text) { dash.note(text); }
 
     private void refresh() {
         TelemetryModel.Snapshot s = telemetry.getLatest();
@@ -136,7 +140,11 @@ public final class MainActivity extends Activity implements Dash.Listener {
             case "phone": Open.phone(this); break;
             case "radio": Open.radio(this); break;
             case "stock": Open.stockHome(this); break;
+            case "seat_driver": dash.seat("driver"); break;
+            case "seat_passenger": dash.seat("passenger"); break;
+            case "seat:close": dash.seat(""); break;
             case "palette": open(); break;
+            case "speedo": if (!dash.editing) dash.flip(); break;
             case "save": save(); break;
             case "cancel": cancel(); break;
             case "reset": dash.look = dash.look.first(); dash.repaint(); break;
@@ -151,6 +159,11 @@ public final class MainActivity extends Activity implements Dash.Listener {
 
     /** 순정 홈을 길게 누르면 기본 홈을 다시 고른다. 나머지는 길게 눌러도 한 번 누른 것과 같다. */
     @Override public void hold(String id) {
+        if ("speedo".equals(id)) { // 속도계를 길게 누르면 점검 기록을 USB에
+            if (dash.editing) return;
+            SwitcherClient.sendAsync("SAVE_CHECK", s -> Open.say(this, !s.serviceReachable ? "차량 서비스와 연결되지 않았습니다" : s.message));
+            return;
+        }
         if (!"stock".equals(id)) { if (!dash.editing) tap(id); return; }
         SwitcherClient.sendAsync("PROMPT_CHOOSER", s -> {
             if (!s.serviceReachable) Open.say(this, "차량 서비스와 연결되지 않았습니다");
@@ -159,13 +172,19 @@ public final class MainActivity extends Activity implements Dash.Listener {
     }
 
     private void send(String id) {
-        String cmd = id;
+        String cmd = id, arg = "";
+        if (id.startsWith("seat:")) { // seat:heat:3. 끄기는 seat:heat:0이고 통풍도 함께 꺼진다
+            String[] p = id.split(":");
+            cmd = "seat_" + p[1] + "_" + dash.seat + "_set";
+            arg = p[2];
+            dash.seat("");
+        }
         if ("media_center".equals(id)) {
             if (CarPlayFix.handleCenter(id)) return;
             if ("bt".equals(MediaInfoStore.currentSource()) && BtAvrcp.togglePlayPause(MediaInfoStore.isPlayingNow())) return;
             cmd = MediaInfoStore.resolveCarCommand(id);
         }
-        SwitcherClient.sendCarCommandAsync(cmd, "", (ok, message) -> {
+        SwitcherClient.sendCarCommandAsync(cmd, arg, (ok, message) -> {
             telemetry.requestImmediateRefresh();
             if (ok || message != null && message.startsWith("Busy")) return; // 앞 명령이 아직 가는 중
             android.util.Log.w("CarHome", id + ": " + message);

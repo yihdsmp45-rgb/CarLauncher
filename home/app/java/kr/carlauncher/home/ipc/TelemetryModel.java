@@ -367,6 +367,7 @@ public final class TelemetryModel {
                 switcherEverSucceeded = true;
                 switcherConsecutiveMisses = 0;
                 mergeValidReadingsLocked(mergedValues, cached.values);
+                for (String k : new String[] {"speed", "moving"}) if (!cached.values.containsKey(k)) mergedValues.remove(k); // 옛 속도를 남기지 않는다
                 return maybeBuildChangedSnapshotLocked(true, "");
             }
 

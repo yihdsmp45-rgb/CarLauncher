@@ -45,7 +45,7 @@ final class Car {
         return f == null || f < 0 ? -1 : Math.round(f);
     }
 
-    boolean moving() { return kmh() > 3; }
+    boolean moving() { return kmh() > 3 && !on("gear.park"); }
 
     char gear() { return Gear.of(null, whole("gear.raw"), flag("gear.park"), null, kmh()); }
 
@@ -55,19 +55,21 @@ final class Car {
         return f == null || f < 0 || f > 100 || (f == 0 && !on("fuel.low")) ? -1 : f;
     }
 
-    /** 하이브리드 배터리 칸(0~8). 모르면 -1. */
+    /** 하이브리드 배터리 칸(0~12). 차는 0~8로 주고 계기판은 12칸으로 그린다(실차: 4 → 6칸). 모르면 -1. */
     int battery() {
+        Integer s = whole("hev.battery_soc"); // 200이 가득. 실차: 101 → 6칸, 92 → 5칸
+        if (s != null && s > 0 && s <= 200) return s * 12 / 200;
         Integer b = whole("hev.battery_level");
-        return b == null || b < 0 || b > 8 ? -1 : b;
+        return b == null || b < 0 || b > 8 ? -1 : Math.round(b * 1.5f);
     }
 
     String power() {
         switch (raw("hev.mode_name")) {
-            case "ev": return "전기 주행";
+            case "ev": return "EV";
             case "hybrid": return "함께 주행";
             case "engine": return "엔진 주행";
             case "regen": return "충전 중";
-            case "idle": return "대기";
+            case "idle": return on("hev.ready") ? "EV" : "대기"; // 신호 대기처럼 멈춰 있을 때도 계기판은 EV
             default: return "";
         }
     }
@@ -86,23 +88,19 @@ final class Car {
         return f == null || f <= -40 ? "바깥 --" : String.format(Locale.US, "바깥 %.1f°", f);
     }
 
-    /** 시트 버튼 이름. 통풍이 켜져 있으면 그것을 보인다. */
-    String seat(boolean driver) {
-        String who = driver ? "운전석" : "조수석", key = driver ? "driver" : "passenger";
-        Integer heat = whole("seat_heat." + key), vent = whole("seat_vent." + key);
-        if (vent != null && vent > 0) return who + " 통풍 " + vent + "단";
-        return heat == null ? who + " 열선" : heat > 0 ? who + " " + heat + "단" : who + " 꺼짐";
+    /** 시트 열선·통풍 단수. 꺼졌거나 모르면 0. */
+    int seat(boolean driver, boolean vent) {
+        Integer v = whole((vent ? "seat_vent." : "seat_heat.") + (driver ? "driver" : "passenger"));
+        return v == null || v < 0 ? 0 : v;
     }
 
-    boolean seatOn(boolean driver) {
-        String key = driver ? "driver" : "passenger";
-        Integer heat = whole("seat_heat." + key), vent = whole("seat_vent." + key);
-        return heat != null && heat > 0 || vent != null && vent > 0;
-    }
+    boolean seatKnown(boolean driver) { return whole("seat_heat." + (driver ? "driver" : "passenger")) != null; }
 
-    boolean vent(boolean driver) {
-        Integer vent = whole("seat_vent." + (driver ? "driver" : "passenger"));
-        return vent != null && vent > 0;
+    /** 연비 km/L. drive_fuel 이번 주행, avg_fuel 주유 후, all_fuel 총 누적(계기판 값에서 이어 쌓음). */
+    String economy(String key) {
+        Float f = number("hev." + key);
+        if (f == null && key.equals("avg_fuel")) f = number("fuel.avg"); // 하이브리드가 아닌 차
+        return f == null || f <= 0 ? "--" : String.format(Locale.US, "%.1f", f);
     }
 
     String climate() {

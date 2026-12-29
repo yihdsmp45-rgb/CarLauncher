@@ -27,7 +27,7 @@ final class Dash extends View {
 
     static final RectF LEFT = new RectF(40, 24, 500, 556), MID = new RectF(520, 24, 1400, 556), RIGHT = new RectF(1420, 24, 1880, 556),
             STRIP = new RectF(40, 572, 1880, 696), PANEL = new RectF(520, 24, 1880, 556);
-    private static final int GRAY = 0xFFB4C2C6, DIM = 0xFF9DB0B4, TRACK = 0xFF2A363C, WHITE = 0xFFFFFFFF, RED = 0xFFFF8A7C;
+    private static final int GRAY = 0xFFB4C2C6, DIM = 0xFF9DB0B4, WHITE = 0xFFFFFFFF, RED = 0xFFFF8A7C, GREEN = 0xFF3DDC84;
     private static final float CX = 270, CY = 215.7f, K = .875f; // 속도계 가운데와 시안(400칸) 대비 크기
 
     private static final class Button {
@@ -36,7 +36,7 @@ final class Dash extends View {
         Button(String id, String icon, String name, float l, float t, float r, float b) { this.id = id; this.icon = icon; this.name = name; box = new RectF(l, t, r, b); }
     }
 
-    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>();
+    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG), picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), normal = Typeface.SANS_SERIF, thin = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -51,7 +51,12 @@ final class Dash extends View {
     private Bitmap photo, body, lights, scene, art;
     private Shader backdrop;
     private Button pressed;
-    private boolean held;
+    private boolean held, eco;
+    /** 단수를 고르는 중인 시트. driver·passenger, 아니면 빈 글. */
+    String seat = "";
+    private final Runnable closeSeat = () -> seat("");
+    private String note = "";
+    private final Runnable clear = () -> note("");
     private String[] seen = {"", "", "", ""};
     private final Runnable holding = this::hold;
 
@@ -71,13 +76,16 @@ final class Dash extends View {
         home.add(new Button("media_prev", "prev", "", 548, 412, 789, 532));
         home.add(new Button("media_center", "playpause", "", 803, 412, 1117, 532));
         home.add(new Button("media_next", "next", "", 1131, 412, 1372, 532));
-        String[] climate = {"seat_heat_driver_cycle", "wheel_heat_toggle", "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "seat_heat_passenger_cycle"};
+        String[] climate = {"seat_driver", "wheel_heat_toggle", "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "seat_passenger"};
         String[] icon = {"seat", "steering", "climate", "ac", "rear_defrost", "seat"};
         for (int i = 0; i < 6; i++) { float l = 354 + i * 204.33f; home.add(new Button(climate[i], icon[i], "", l, 572, l + 190.33f, 696)); }
+        String[][] steps = {{"heat:3", "열선 3단"}, {"heat:2", "열선 2단"}, {"heat:1", "열선 1단"}, {"heat:0", "끄기"}, {"vent:1", "통풍 1단"}, {"vent:2", "통풍 2단"}, {"vent:3", "통풍 3단"}, {"close", "닫기"}};
+        for (int i = 0; i < 8; i++) { float l = 264 + i * 203.75f; seats.add(new Button("seat:" + steps[i][0], i < 3 ? "seat" : i > 3 && i < 7 ? "seat_vent" : null, steps[i][1], l, 572, l + 189.75f, 696)); }
         home.add(new Button("climate_driver_temp_down", null, "−", 40, 572, 124, 696));
         home.add(new Button("climate_driver_temp_up", null, "+", 256, 572, 340, 696));
         home.add(new Button("climate_passenger_temp_down", null, "−", 1580, 572, 1664, 696));
         home.add(new Button("climate_passenger_temp_up", null, "+", 1796, 572, 1880, 696));
+        home.add(new Button("speedo", null, "", LEFT.left, LEFT.top, LEFT.right, LEFT.bottom));
         // 꾸미기: 두 줄기, 한 줄 높이 80
         panel.add(new Button("reset", null, "처음으로", 1250, 46, 1440, 110));
         panel.add(new Button("cancel", null, "취소", 1454, 46, 1644, 110));
@@ -111,13 +119,34 @@ final class Dash extends View {
         this.linked = linked;
         Calendar now = Calendar.getInstance();
         String[] keys = {
-            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : ""),
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (eco ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.economy("all_fuel") : ""),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
-            clock(now) + date(now) + car.outside(),
-            car.temp(true) + car.temp(false) + car.seat(true) + car.seat(false) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
+            clock(now) + date(now) + car.outside() + car.moving(),
+            car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
         };
         RectF[] zones = {LEFT, MID, RIGHT, STRIP};
         for (int i = 0; i < keys.length; i++) if (!keys[i].equals(seen[i])) { seen[i] = keys[i]; redraw(zones[i]); }
+    }
+
+    /** 아래 줄을 그 시트의 단수 고르기로 바꾼다. 빈 글이면 닫는다. 그냥 두면 7초 뒤 닫힌다. */
+    void seat(String who) {
+        removeCallbacks(closeSeat);
+        if (!who.isEmpty()) postDelayed(closeSeat, 7000);
+        if (who.equals(seat)) return;
+        press(null);
+        seat = who;
+        redraw(STRIP);
+    }
+
+    /** 속도계 ↔ 연비. */
+    void flip() { eco = !eco; redraw(LEFT); }
+
+    /** 짧은 안내를 3초 보인다. 빈 글이면 지운다. */
+    void note(String s) {
+        removeCallbacks(clear);
+        note = s;
+        invalidate();
+        if (!s.isEmpty()) postDelayed(clear, 3000);
     }
 
     void setArt(Bitmap b) { art = b; redraw(MID); }
@@ -156,10 +185,12 @@ final class Dash extends View {
         left(c);
         if (editing) panel(c); else if (asking) ask(c); else { song(c); right(c); }
         strip(c);
+        if (!note.isEmpty()) note(c);
     }
 
     private void left(Canvas c) {
         card(c, LEFT, 22, false);
+        if (eco && !editing) { eco(c); energy(c); return; }
         boolean car = look.car == Look.CAR || look.car == Look.PHOTO && photo != null;
         if (car) {
             if (scene == null) scene = scene();
@@ -169,7 +200,7 @@ final class Dash extends View {
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeWidth(13 * K);
         RectF ring = new RectF(CX - 184 * K, CY - 184 * K, CX + 184 * K, CY + 184 * K);
-        stroke.setColor(TRACK);
+        stroke.setColor(look.track);
         c.drawArc(ring, 135, 270, false, stroke);
         if (kmh > 0) { stroke.setColor(look.accent); c.drawArc(ring, 135, Math.min(kmh, 240) / 240f * 270, false, stroke); }
         stroke.setStrokeCap(Paint.Cap.BUTT);
@@ -190,14 +221,33 @@ final class Dash extends View {
         write(c, kmh < 0 ? "--" : "" + kmh, CX, car ? 172 : 235, car ? 71 : 91, WHITE, bold, 0);
         write(c, "km/h", CX, car ? 193 : 270, 19, GRAY, normal, 0);
 
-        if (linked) {
+        if (linked && look.fuel == Look.GASOLINE) { // DCT인 휘발유만
             char gear = this.car.gear();
             String all = "PRND";
             float[] at = {122, 217, 315, 416};
             for (int i = 0; i < 4; i++) write(c, all.substring(i, i + 1), at[i], 398, 44, all.charAt(i) == gear ? look.accent : 0xFF6B7B81, bold, 0);
-        } else {
+        } else if (!linked) {
             write(c, "차량 연결을 기다리는 중", CX, 392, 26, GRAY, normal, 0);
         }
+        energy(c);
+    }
+
+    private void eco(Canvas c) {
+        write(c, "연비", CX, 68, 26, WHITE, bold, 0);
+        String[] name = {"이번 주행", "주유 후", "총 누적"}, key = {"drive_fuel", "avg_fuel", "all_fuel"};
+        for (int i = 0; i < 3; i++) {
+            float y = 96 + i * 86;
+            fill.setColor(look.line);
+            c.drawRect(68, y, 472, y + 2, fill);
+            write(c, name[i], 68, y + 53, 28, GRAY, normal, -1);
+            write(c, car.economy(key[i]), 404, y + 62, 52, WHITE, bold, 1);
+            write(c, "km/L", 472, y + 61, 22, DIM, normal, 1);
+        }
+        int kmh = car.kmh();
+        write(c, linked ? (kmh < 0 ? "--" : "" + kmh) + " km/h" : "차량 연결을 기다리는 중", CX, 392, 26, GRAY, normal, 0);
+    }
+
+    private void energy(Canvas c) {
         if (hybrid()) {
             fuel(c, 68, 254);
             battery(c, 286, 472);
@@ -225,16 +275,20 @@ final class Dash extends View {
         c.drawRoundRect(new RectF(l + 2, 439, l + 28, 456), 4, 4, stroke);
         fill.setColor(look.accent);
         c.drawRect(l + 30, 444, l + 34, 451, fill);
-        if (v > 0) c.drawRect(l + 6, 443, l + 6 + 18 * v / 8f, 452, fill);
+        if (v > 0) c.drawRect(l + 6, 443, l + 6 + 18 * v / 12f, 452, fill);
         write(c, "배터리", l + 44, 459, 26, WHITE, normal, -1);
         write(c, v < 0 ? "--" : v + "칸", r, 459, 27, WHITE, bold, 1);
-        float w = (r - l - 7 * 4) / 8;
-        for (int i = 0; i < 8; i++) {
-            fill.setColor(i < v ? look.accent : TRACK);
-            c.drawRoundRect(new RectF(l + i * (w + 4), 477, l + i * (w + 4) + w, 489), 4, 4, fill);
+        // 큰 칸 넷, 그 안에 작은 칸 셋씩
+        float w = (r - l - 3 * 9 - 8 * 2) / 12;
+        for (int i = 0; i < 12; i++) {
+            float x = l + i * (w + 2) + i / 3 * 7;
+            fill.setColor(i < v ? look.accent : look.track);
+            c.drawRoundRect(new RectF(x, 477, x + w, 489), 2, 2, fill);
         }
-        write(c, car.power(), l, 526, 22, DIM, normal, -1);
-        write(c, "8칸 중", r, 526, 22, DIM, normal, 1);
+        String power = car.power();
+        boolean ev = power.equals("EV");
+        write(c, power, l, 526, ev ? 26 : 22, ev ? GREEN : DIM, ev ? bold : normal, -1);
+        write(c, "12칸 중", r, 526, 22, DIM, normal, 1);
     }
 
     private void song(Canvas c) {
@@ -281,19 +335,40 @@ final class Dash extends View {
         for (Button b : home.subList(0, 6)) {
             key(c, b, false);
             icon(c, b.icon, b.box.centerX() - 21, b.box.top + 24, 42);
-            write(c, b.name, b.box.centerX(), b.box.top + 102, fit(b.name, 200, 25, 18, normal), WHITE, normal, 0);
+            boolean locked = b.id.equals("palette") && car.moving(); // 달릴 때는 흐리게
+            write(c, b.name, b.box.centerX(), b.box.top + 102, fit(b.name, 200, 25, 18, normal), locked ? 0xFF6B7B81 : WHITE, normal, 0);
+        }
+    }
+
+    private void seats(Canvas c) {
+        boolean driver = seat.equals("driver");
+        int heat = car.seat(driver, false), vent = car.seat(driver, true);
+        write(c, driver ? "운전석" : "조수석", 145, 627, 30, WHITE, bold, 0);
+        write(c, "시트", 145, 664, 26, DIM, normal, 0);
+        for (Button b : seats) {
+            String[] p = b.id.split(":");
+            boolean on = p.length == 3 && (p[2].equals("0") ? heat == 0 && vent == 0 && car.seatKnown(driver) : (p[1].equals("heat") ? heat : vent) == p[2].charAt(0) - '0');
+            key(c, b, on);
+            if (b.icon != null) icon(c, b.icon, b.box.centerX() - 20, 594, 40);
+            write(c, b.name, b.box.centerX(), b.icon != null ? 666 : 643, b.icon != null ? 23 : 26, WHITE, normal, 0);
         }
     }
 
     private void strip(Canvas c) {
+        if (!seat.isEmpty()) { seats(c); return; }
         for (Button b : home) {
             if (b.box.top != 572) continue;
             if (b.icon == null) { key(c, b, false); sign(c, b); continue; }
             boolean on;
             String name, icon = b.icon;
             switch (b.id) {
-                case "seat_heat_driver_cycle": on = car.seatOn(true); name = car.seat(true); if (car.vent(true)) icon = "seat_vent"; break;
-                case "seat_heat_passenger_cycle": on = car.seatOn(false); name = car.seat(false); if (car.vent(false)) icon = "seat_vent"; break;
+                case "seat_driver": case "seat_passenger":
+                    boolean driver = b.id.equals("seat_driver");
+                    int heat = car.seat(driver, false), vent = car.seat(driver, true);
+                    on = heat > 0 || vent > 0;
+                    name = vent > 0 ? "통풍 " + vent + "단" : heat > 0 ? "열선 " + heat + "단" : "열선·통풍";
+                    if (vent > 0) icon = "seat_vent";
+                    break;
                 case "wheel_heat_toggle": on = car.on("wheel_heat"); name = "핸들 열선"; break;
                 case "climate_auto_power_toggle": on = car.on("climate.on"); name = car.climate(); break;
                 case "climate_ac_toggle": on = car.on("climate.ac"); name = "에어컨"; break;
@@ -405,7 +480,7 @@ final class Dash extends View {
             fill.setShader(new LinearGradient(l, 0, l + w, 0, all, null, Shader.TileMode.CLAMP));
         } else if (k.id.equals("vivid")) {
             fill.setShader(new LinearGradient(l, 0, l + w, 0, Look.hsl(look.hue, 0, 62), Look.hsl(look.hue, 100, 62), Shader.TileMode.CLAMP));
-        } else fill.setColor(TRACK);
+        } else fill.setColor(look.track);
         c.drawRoundRect(new RectF(l, y - 8, l + w, y + 8), 8, 8, fill);
         fill.setShader(null);
         float x = l + 22 + (w - 44) * (value(k.id) - r[0]) / (r[1] - r[0]);
@@ -488,6 +563,7 @@ final class Dash extends View {
         if (editing) for (Button b : panel) if (b.box.contains(x, y)) return b;
         if (!editing && asking) for (Button b : ask) if (b.box.contains(x, y)) return b;
         if ((editing || asking) && PANEL.contains(x, y)) return null;
+        if (!seat.isEmpty() && STRIP.contains(x, y)) { for (Button b : seats) if (b.box.contains(x, y)) return b; return null; }
         for (Button b : home) if (b.box.contains(x, y)) return b;
         return null;
     }
@@ -523,6 +599,16 @@ final class Dash extends View {
 
     // ---- 그리기 도구 ----
 
+    /** 곡 카드의 빈 줄 높이에 띄운다. */
+    private void note(Canvas c) {
+        text.setTypeface(normal);
+        text.setTextSize(25);
+        float w = text.measureText(note) / 2 + 28;
+        fill.setColor(0xF02A363C);
+        c.drawRoundRect(new RectF(960 - w, 275, 960 + w, 333), 16, 16, fill);
+        write(c, note, 960, 313, 25, WHITE, normal, 0);
+    }
+
     private void card(Canvas c, RectF r, float radius, boolean on) {
         fill.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, on ? look.onDark : look.card1, on ? look.on : look.card2, Shader.TileMode.CLAMP));
         RectF in = new RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1);
@@ -550,7 +636,7 @@ final class Dash extends View {
     }
 
     private void bar(Canvas c, float l, float t, float r, float h, float part, int color) {
-        fill.setColor(TRACK);
+        fill.setColor(look.track);
         c.drawRoundRect(new RectF(l, t, r, t + h), h / 2, h / 2, fill);
         if (part <= 0) return;
         fill.setColor(color);

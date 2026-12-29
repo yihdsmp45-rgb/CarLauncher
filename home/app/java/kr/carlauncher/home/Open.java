@@ -3,11 +3,6 @@ package kr.carlauncher.home;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.widget.TextView;
-import android.widget.Toast;
 import kr.carlauncher.home.ipc.MediaInfoStore;
 import kr.carlauncher.home.ipc.SwitcherClient;
 
@@ -73,28 +68,8 @@ final class Open {
         say(c, "이 차에 " + name + " 화면이 없습니다");
     }
 
-    private static Toast shown;
-
-    /** 짧은 안내. 버튼을 가리지 않게 곡 카드의 빈 줄에 띄우고, 앞 안내는 바로 지운다. */
-    static void say(Context c, String text) {
-        float k = c.getResources().getDisplayMetrics().heightPixels / 720f;
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setSingleLine();
-        t.setTextColor(0xFFFFFFFF);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 25 * k);
-        t.setPadding(Math.round(28 * k), Math.round(12 * k), Math.round(28 * k), Math.round(12 * k));
-        GradientDrawable back = new GradientDrawable();
-        back.setColor(0xF02A363C);
-        back.setCornerRadius(16 * k);
-        t.setBackground(back);
-        if (shown != null) shown.cancel();
-        shown = new Toast(c.getApplicationContext());
-        shown.setView(t);
-        shown.setDuration(Toast.LENGTH_SHORT);
-        shown.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, Math.round(250 * k));
-        shown.show();
-    }
+    /** 짧은 안내. 차가 알림 창을 막아도 보이게 우리 화면 안에 그린다. */
+    static void say(Context c, String text) { ((MainActivity) c).note(text); }
 
     private Open() { }
 }
