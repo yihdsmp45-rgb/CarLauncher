@@ -57,8 +57,8 @@ final class Car {
 
     /** 하이브리드 배터리 칸(0~12). 차는 0~8로 주고 계기판은 12칸으로 그린다(실차: 4 → 6칸). 모르면 -1. */
     int battery() {
-        Integer s = whole("hev.battery_soc"); // 200이 가득. 실차: 101 → 6칸, 92 → 5칸
-        if (s != null && s > 0 && s <= 200) return s * 12 / 200;
+        Integer s = whole("hev.battery_soc"); // 0.5% 단위. 계기판은 20~80%를 12칸으로 나눈다. 실차: 92 → 5칸, 101 → 6칸, 132 → 9칸
+        if (s != null && s > 0 && s <= 200) return Math.max(0, Math.min(12, (s - 40) / 10));
         Integer b = whole("hev.battery_level");
         return b == null || b < 0 || b > 8 ? -1 : Math.round(b * 1.5f);
     }
@@ -69,7 +69,9 @@ final class Car {
             case "hybrid": return "함께 주행";
             case "engine": return "엔진 주행";
             case "regen": return "충전 중";
-            case "idle": return on("hev.ready") ? "EV" : "대기"; // 신호 대기처럼 멈춰 있을 때도 계기판은 EV
+            case "idle": // 신호 대기처럼 멈춰 있을 때도 계기판은 EV. 멈춘 채 엔진이 돌면 EV가 꺼진다
+                Integer rpm = whole("hev.rpm");
+                return !on("hev.ready") ? "대기" : rpm != null && rpm > 300 ? "엔진 켜짐" : "EV";
             default: return "";
         }
     }
@@ -96,7 +98,13 @@ final class Car {
 
     boolean seatKnown(boolean driver) { return whole("seat_heat." + (driver ? "driver" : "passenger")) != null; }
 
-    /** 연비 km/L. drive_fuel 이번 주행, avg_fuel 주유 후, all_fuel 총 누적(계기판 값에서 이어 쌓음). */
+    /** 주행 가능 거리 km. */
+    String range() {
+        Integer km = whole("fuel.dte");
+        return km == null || km < 0 || km > 2000 ? "--" : String.valueOf(km);
+    }
+
+    /** 연비 km/L. drive_fuel 이번 주행, avg_fuel 주유 후. */
     String economy(String key) {
         Float f = number("hev." + key);
         if (f == null && key.equals("avg_fuel")) f = number("fuel.avg"); // 하이브리드가 아닌 차

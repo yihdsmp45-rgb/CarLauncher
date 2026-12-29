@@ -76,6 +76,7 @@ final class Dash extends View {
         home.add(new Button("media_prev", "prev", "", 548, 412, 789, 532));
         home.add(new Button("media_center", "playpause", "", 803, 412, 1117, 532));
         home.add(new Button("media_next", "next", "", 1131, 412, 1372, 532));
+        home.add(new Button("map", null, "", MID.left, MID.top, MID.right, 404)); // 곡 정보 → 지도
         String[] climate = {"seat_driver", "wheel_heat_toggle", "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "seat_passenger"};
         String[] icon = {"seat", "steering", "climate", "ac", "rear_defrost", "seat"};
         for (int i = 0; i < 6; i++) { float l = 354 + i * 204.33f; home.add(new Button(climate[i], icon[i], "", l, 572, l + 190.33f, 696)); }
@@ -119,7 +120,7 @@ final class Dash extends View {
         this.linked = linked;
         Calendar now = Calendar.getInstance();
         String[] keys = {
-            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (eco ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.economy("all_fuel") : ""),
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (eco ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : ""),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
             clock(now) + date(now) + car.outside() + car.moving(),
             car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
@@ -234,14 +235,14 @@ final class Dash extends View {
 
     private void eco(Canvas c) {
         write(c, "연비", CX, 68, 26, WHITE, bold, 0);
-        String[] name = {"이번 주행", "주유 후", "총 누적"}, key = {"drive_fuel", "avg_fuel", "all_fuel"};
+        String[] name = {"이번 주행", "주유 후", "주행 가능"}, value = {car.economy("drive_fuel"), car.economy("avg_fuel"), car.range()};
         for (int i = 0; i < 3; i++) {
             float y = 96 + i * 86;
             fill.setColor(look.line);
             c.drawRect(68, y, 472, y + 2, fill);
             write(c, name[i], 68, y + 53, 28, GRAY, normal, -1);
-            write(c, car.economy(key[i]), 404, y + 62, 52, WHITE, bold, 1);
-            write(c, "km/L", 472, y + 61, 22, DIM, normal, 1);
+            write(c, value[i], 404, y + 62, 52, WHITE, bold, 1);
+            write(c, i < 2 ? "km/L" : "km", 472, y + 61, 22, DIM, normal, 1);
         }
         int kmh = car.kmh();
         write(c, linked ? (kmh < 0 ? "--" : "" + kmh) + " km/h" : "차량 연결을 기다리는 중", CX, 392, 26, GRAY, normal, 0);
@@ -309,7 +310,8 @@ final class Dash extends View {
             c.drawRoundRect(box, 18, 18, fill);
             icon(c, "music", 611, 111, 84);
         }
-        write(c, cut(car.source(), 588, 24, 24, normal), 784, 102, 24, look.text, normal, -1);
+        write(c, "내비 열기 ›", 1372, 102, 24, pressed != null && pressed.id.equals("map") ? WHITE : DIM, normal, 1);
+        write(c, cut(car.source(), 330, 24, 24, normal), 784, 102, 24, look.text, normal, -1);
         String t = car.title();
         float size = fit(t, 588, 52, 38, bold);
         write(c, cut(t, 588, size, size, bold), 784, 172, size, WHITE, bold, -1);

@@ -136,6 +136,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
     @Override public void tap(String id) {
         switch (id) {
             case "projection": Open.projection(this, telemetry.getLatest().getRaw("phone.aa")); break;
+            case "map": if (!dash.editing) Open.navi(this); break;
             case "navi": Open.navi(this); break;
             case "phone": Open.phone(this); break;
             case "radio": Open.radio(this); break;

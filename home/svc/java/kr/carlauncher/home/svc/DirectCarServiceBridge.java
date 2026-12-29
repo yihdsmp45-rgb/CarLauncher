@@ -199,10 +199,16 @@ final class DirectCarServiceBridge {
         long wall = System.currentTimeMillis();
         Float spd = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getCarSpeed", (byte) 0, true);
         Integer evReady = pollHevEvReady();
+        feedHev(t, readHevFlag("HEV_RDY", -1), readRpm());
         t.onIgnitionAndSpeed(evReady != null && evReady == 1, validSpeed(spd), elapsed, wall);
         Integer slot = readHevFlag("TERM_AVG_FCI_INDEX", 3);
         Integer term = readHevFlag("TERM_AVG_FCI", 4);
         if (slot != null && term != null) t.onHevSegmentSample(slot, term, wall);
+    }
+
+    private void feedHev(DriveFuelTracker t, Integer ready, Float rpm) {
+        Integer odo = readHevFlag("ODOMETER", -1);
+        t.onHev(ready != null && ready == 1, rpm != null && rpm > 300f, odo == null ? -1 : odo / 10.0, SystemClock.elapsedRealtime(), System.currentTimeMillis());
     }
 
     private static float validSpeed(Float spd) {
@@ -290,12 +296,7 @@ final class DirectCarServiceBridge {
             s.append("\n[").append(f[1]).append("]\n");
             for (String m : readable(f[1], hcan, WORDS)) s.append(m).append(" = ").append(callNumericNoArgAsFloat(f[0], f[1], m, hcan)).append('\n');
         }
-        // 계기판의 누적 연비를 직접 읽을 수 있는지 견줘 본다. 우리 앱이 계산한 hev.all_fuel과 헷갈리지 말 것
-        s.append("\n[누적 연비 후보]\n");
-        String tmu = "com.hkmc.tmu.ITMUService";
-        for (String m : new String[]{"getEngineAverageFuelEconomy", "getEngFuelRate"}) s.append(m).append(" = ").append(callNumericNoArgAsFloat("com.hkmc.micom.tmu", tmu, m, false)).append('\n');
-        s.append("realTimeFuel = ").append(callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "realTimeFuel", true)).append('\n');
-        for (String m : new String[]{"getCurrentFuelEconomy", "get10sFuelEconomy"}) s.append(m).append("(0) = ").append(callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, m, (byte) 0, true)).append('\n');
+        if (driveFuelTracker != null) s.append("\n[이번 주행 구간]\n").append(driveFuelTracker.log());
         s.append("\n[HEVFlag]\n");
         try {
             for (Field f : Class.forName("com.hkmc.hev.HEVManager$HEVFlag", false, getInterfaceLoader(false)).getFields()) {
@@ -1757,6 +1758,8 @@ final class DirectCarServiceBridge {
         }
         Integer ready = readHevFlag("HEV_RDY", -1); // 계기판의 READY
         if (ready != null && (ready == 0 || ready == 1)) fresh.put("hev.ready", String.valueOf(ready));
+        Float rpm = readRpm();
+        if (rpm != null) fresh.put("hev.rpm", String.valueOf(Math.round(rpm)));
         Integer bars = readHevFlag("CHARGE_STATE", 7);
         if (bars != null && bars >= 0 && bars < 0xFF) {
             fresh.put("hev.battery_level", String.valueOf(bars));
@@ -1780,11 +1783,9 @@ final class DirectCarServiceBridge {
         }
         DriveFuelTracker fuel = driveFuelTracker;
         if (fuel != null) {
+            feedHev(fuel, ready, rpm);
             if (slot != null && term != null) fuel.onHevSegmentSample(slot, term, System.currentTimeMillis());
-            Integer odo = readHevFlag("ODOMETER", -1);
-            if (odo != null) fuel.startFromCluster(odo / 10.0);
             fresh.put("hev.drive_fuel", fuel.getDriveFuelFormatted());
-            fresh.put("hev.all_fuel", fuel.getAllFuelFormatted());
         }
         lastHevStatus.clear();
         lastHevStatus.putAll(fresh);

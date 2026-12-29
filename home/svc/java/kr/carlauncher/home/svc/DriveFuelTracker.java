@@ -13,27 +13,28 @@ import java.util.Properties;
  * The hybrid service only gives TERM_AVG_FCI: the economy of the last ~2.5 minute segment, with
  * TERM_AVG_FCI_INDEX changing each time a segment closes. Distance comes from integrating
  * the car speed; when a segment closes, its distance and fuel (distance / km-per-L) are added
- * to the drive totals. A drive ends after an hour with the car off.
+ * to the drive totals. A drive ends after 3 minutes with the car off, like the cluster.
  * Restored from the build made in Antigravity (2026-12-02); state survives service restarts.
  */
 final class DriveFuelTracker {
     private static final long MAX_SPEED_DT_MS = 15000L;
     private static final double MIN_SEG_DIST_KM = 0.05;
     private static final long MIN_VALID_WALL_MS = 1577836800000L; // 2020-01-01: clock is set
-    private static final long RESET_OFF_MS = 3600000L;
+    /** 계기판처럼 시동을 끄고 3분이면 새 주행. 시동 여부를 모르는 차는 서 있는 것과 구별이 안 돼 1시간. */
+    private static final long RESET_OFF_MS = 180000L, RESET_UNKNOWN_MS = 3600000L;
     private static final long SAVE_ACTIVE_INTERVAL_MS = 30000L;
 
     private final File stateFile;
     private final File tmpFile;
     private double totalDistKm;
     private double totalFuelL;
-    /** 우리 앱 추가: 설치한 뒤 모든 주행의 합. 주행이 바뀌어도 지우지 않는다. */
-    private double allDistKm, allFuelL;
-    /** 계기판 누적 정보에서 이어받았는지. */
-    private boolean seeded;
-    /** 2026-12-29 계기판: 주행거리 73389.5km일 때 누적 63602km, 18.8km/L. */
-    private static final double SEED_ODO = 73389.5, SEED_KM = 63602, SEED_KMPL = 18.8;
     private double segDistKm;
+    /** 마지막으로 본 주행거리와, 마지막 구간이 끝났을 때의 주행거리. 화면이 켜지기 전에 달린 거리도 이것으로 안다. */
+    private double odo = -1, closeOdo = -1;
+    private boolean knowsReady, ready;
+    private long lastHevMs, engineMs;
+    /** 구간마다 읽은 값. 점검 기록에 적어 계기판과 견준다. */
+    private final java.util.LinkedList<String> log = new java.util.LinkedList<String>();
     private int segmentCount;
     private boolean hasBaselineSlot;
     private int lastSlot = -1;
@@ -55,10 +56,10 @@ final class DriveFuelTracker {
     /** One fast-poll sample: car on (EV ready) and speed in km/h (NaN when unknown). */
     synchronized void onIgnitionAndSpeed(boolean evReady, float speedKmh, long elapsedMs, long wallMs) {
         boolean speedOk = !Float.isNaN(speedKmh) && speedKmh >= 0f && speedKmh < 300f;
-        boolean active = evReady || (speedOk && speedKmh > 0.5f);
+        boolean active = evReady || ready || (speedOk && speedKmh > 0.5f);
         if (active) {
             if (wallMs >= MIN_VALID_WALL_MS) {
-                if (lastActiveWallMs >= MIN_VALID_WALL_MS && wallMs - lastActiveWallMs > RESET_OFF_MS) {
+                if (lastActiveWallMs >= MIN_VALID_WALL_MS && wallMs - lastActiveWallMs > offMs()) {
                     resetLocked(); // off for over an hour: a new drive
                     lastActiveWallMs = wallMs;
                     saveLocked(wallMs);
@@ -89,26 +90,55 @@ final class DriveFuelTracker {
         }
     }
 
+    private long offMs() { return knowsReady ? RESET_OFF_MS : RESET_UNKNOWN_MS; }
+
+    /** 1초쯤마다: 시동(READY), 엔진이 도는지, 주행거리(모르면 -1). onIgnitionAndSpeed와 구간 확인보다 먼저 부른다. */
+    synchronized void onHev(boolean on, boolean engine, double odoKm, long elapsedMs, long wallMs) {
+        if (on) knowsReady = true;
+        ready = on;
+        // 새 주행이면 거리의 시작은 지난번에 마지막으로 본 주행거리다. 새 값을 넣기 전에 가른다
+        if (on && wallMs >= MIN_VALID_WALL_MS && lastActiveWallMs >= MIN_VALID_WALL_MS && wallMs - lastActiveWallMs > offMs()) {
+            resetLocked();
+            lastActiveWallMs = wallMs;
+        }
+        if (odoKm > 0 && odoKm < 1000000) {
+            odo = odoKm;
+            if (closeOdo < 0 || closeOdo > odo) closeOdo = odo;
+        }
+        long dt = elapsedMs - lastHevMs;
+        if (engine && lastHevMs > 0 && dt > 0 && dt <= MAX_SPEED_DT_MS) engineMs += dt;
+        lastHevMs = elapsedMs;
+    }
+
+    synchronized String log() {
+        StringBuilder s = new StringBuilder(String.format(Locale.US, "합계 %.2fkm %.3fL, 지금 구간 %.2fkm, 주행거리 %.1f(구간 시작 %.1f)\n", totalDistKm, totalFuelL, segDistKm, odo, closeOdo));
+        for (String l : log) s.append(l).append('\n');
+        return s.toString();
+    }
+
     /** TERM_AVG_FCI_INDEX (slot) and TERM_AVG_FCI (km/L x10) from the hybrid service. */
     synchronized void onHevSegmentSample(int slot, int termFci, long wallMs) {
         if (slot < 0 || slot >= 255) return;
         if (!hasBaselineSlot) {
             lastSlot = slot;
             hasBaselineSlot = true;
-            segDistKm = 0;
             return;
         }
         if (slot == lastSlot) return;
         // a segment closed: its economy is the new TERM_AVG_FCI
+        double speedKm = segDistKm, odoKm = closeOdo >= 0 ? odo - closeOdo : -1;
+        if (odoKm >= 0 && odoKm <= 10) segDistKm = odoKm; // 주행거리는 0.1km 단위지만 이어 더하면 오차가 쌓이지 않는다
+        log.add(String.format(Locale.US, "%tT 번호 %d 연비 %d 속도로 %.2fkm 주행거리로 %.1fkm 엔진 %d초", wallMs, slot, termFci, speedKm, odoKm, engineMs / 1000));
+        if (log.size() > 60) log.removeFirst();
+        engineMs = 0;
         if (termFci > 0 && termFci < 999 && segDistKm >= MIN_SEG_DIST_KM) {
             double kmPerL = termFci / 10.0;
             totalDistKm += segDistKm;
             totalFuelL += segDistKm / kmPerL;
-            allDistKm += segDistKm;
-            allFuelL += segDistKm / kmPerL;
             segmentCount++;
         }
         segDistKm = 0;
+        if (odo >= 0) closeOdo = odo;
         lastSlot = slot;
         if (wasActive && wallMs >= MIN_VALID_WALL_MS) {
             lastActiveWallMs = wallMs;
@@ -122,20 +152,6 @@ final class DriveFuelTracker {
         return String.format(Locale.US, "%.1f", v);
     }
 
-    /** 총 누적을 계기판 값에서 한 번만 이어받는다. 다른 차이거나 너무 늦게 깔면 앱이 쌓은 값만 쓴다. */
-    synchronized void startFromCluster(double odoKm) {
-        if (seeded || odoKm < SEED_ODO || odoKm > SEED_ODO + 2000) return;
-        allDistKm = SEED_KM + odoKm - SEED_ODO;
-        allFuelL = allDistKm / SEED_KMPL;
-        seeded = true;
-        saveLocked(System.currentTimeMillis());
-    }
-
-    synchronized String getAllFuelFormatted() {
-        if (allDistKm < MIN_SEG_DIST_KM || allFuelL <= 0) return "--";
-        return String.format(Locale.US, "%.1f", Math.min(allDistKm / allFuelL, 99.9));
-    }
-
     synchronized void flush() {
         saveLocked(System.currentTimeMillis());
     }
@@ -144,6 +160,9 @@ final class DriveFuelTracker {
         totalDistKm = 0;
         totalFuelL = 0;
         segDistKm = 0;
+        if (odo >= 0) closeOdo = odo;
+        log.clear();
+        engineMs = 0;
         segmentCount = 0;
         hasBaselineSlot = false;
         lastSlot = -1;
@@ -158,9 +177,9 @@ final class DriveFuelTracker {
             p.load(in);
             totalDistKm = parseDouble(p.getProperty("totalDistKm"), 0);
             totalFuelL = parseDouble(p.getProperty("totalFuelL"), 0);
-            allDistKm = parseDouble(p.getProperty("allDistKm"), totalDistKm); // 1.4까지는 없던 값: 지금 주행부터 쌓는다
-            allFuelL = parseDouble(p.getProperty("allFuelL"), totalFuelL);
-            seeded = "1".equals(p.getProperty("seeded"));
+            odo = parseDouble(p.getProperty("odo"), -1);
+            closeOdo = parseDouble(p.getProperty("closeOdo"), -1);
+            knowsReady = "1".equals(p.getProperty("knowsReady"));
             segmentCount = (int) parseLong(p.getProperty("segmentCount"), 0);
             lastActiveWallMs = parseLong(p.getProperty("lastActiveWallMs"), 0);
         } catch (IOException e) {
@@ -174,12 +193,8 @@ final class DriveFuelTracker {
         if (totalDistKm < 0 || totalFuelL < 0 || Double.isNaN(totalDistKm) || Double.isNaN(totalFuelL)) {
             resetLocked();
         }
-        if (!(allDistKm >= 0) || !(allFuelL >= 0) || Double.isInfinite(allDistKm) || Double.isInfinite(allFuelL)) {
-            allDistKm = allFuelL = 0;
-            seeded = false;
-        }
         if (wallMs >= MIN_VALID_WALL_MS && lastActiveWallMs >= MIN_VALID_WALL_MS
-                && wallMs - lastActiveWallMs > RESET_OFF_MS) {
+                && wallMs - lastActiveWallMs > offMs()) {
             resetLocked();
             lastActiveWallMs = 0;
             saveLocked(wallMs);
@@ -191,9 +206,9 @@ final class DriveFuelTracker {
         Properties p = new Properties();
         p.setProperty("totalDistKm", String.format(Locale.US, "%.6f", totalDistKm));
         p.setProperty("totalFuelL", String.format(Locale.US, "%.6f", totalFuelL));
-        p.setProperty("allDistKm", String.format(Locale.US, "%.6f", allDistKm));
-        p.setProperty("allFuelL", String.format(Locale.US, "%.6f", allFuelL));
-        p.setProperty("seeded", seeded ? "1" : "0");
+        p.setProperty("odo", String.format(Locale.US, "%.1f", odo));
+        p.setProperty("closeOdo", String.format(Locale.US, "%.1f", closeOdo));
+        p.setProperty("knowsReady", knowsReady ? "1" : "0");
         p.setProperty("segmentCount", Integer.toString(segmentCount));
         p.setProperty("lastActiveWallMs", Long.toString(lastActiveWallMs));
         FileOutputStream out = null;
