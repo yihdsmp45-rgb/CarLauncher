@@ -51,7 +51,9 @@ final class Dash extends View {
     private Bitmap photo, body, lights, scene, art;
     private Shader backdrop;
     private Button pressed;
-    private boolean held, eco;
+    private boolean held;
+    /** 왼쪽 카드: 0 속도계, 1 연비, 2 공기압. */
+    private int page;
     /** 단수를 고르는 중인 시트. driver·passenger, 아니면 빈 글. */
     String seat = "";
     private final Runnable closeSeat = () -> seat("");
@@ -120,7 +122,7 @@ final class Dash extends View {
         this.linked = linked;
         Calendar now = Calendar.getInstance();
         String[] keys = {
-            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (eco ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : ""),
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : ""),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
             clock(now) + date(now) + car.outside() + car.moving(),
             car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
@@ -139,8 +141,8 @@ final class Dash extends View {
         redraw(STRIP);
     }
 
-    /** 속도계 ↔ 연비. */
-    void flip() { eco = !eco; redraw(LEFT); }
+    /** 속도계 → 연비 → 공기압. */
+    void flip() { page = (page + 1) % 3; redraw(LEFT); }
 
     /** 짧은 안내를 3초 보인다. 빈 글이면 지운다. */
     void note(String s) {
@@ -191,7 +193,7 @@ final class Dash extends View {
 
     private void left(Canvas c) {
         card(c, LEFT, 22, false);
-        if (eco && !editing) { eco(c); energy(c); return; }
+        if (page > 0 && !editing) { if (page == 1) eco(c); else tires(c); kmh(c); energy(c); return; }
         boolean car = look.car == Look.CAR || look.car == Look.PHOTO && photo != null;
         if (car) {
             if (scene == null) scene = scene();
@@ -244,6 +246,24 @@ final class Dash extends View {
             write(c, value[i], 404, y + 62, 52, WHITE, bold, 1);
             write(c, i < 2 ? "km/L" : "km", 472, y + 61, 22, DIM, normal, 1);
         }
+    }
+
+    private void tires(Canvas c) {
+        write(c, "공기압", CX, 68, 26, WHITE, bold, 0);
+        String[] name = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"}, key = {"fl", "fr", "rl", "rr"};
+        fill.setColor(look.line);
+        c.drawRect(68, 96, 472, 98, fill);
+        c.drawRect(68, 225, 472, 227, fill);
+        c.drawRect(269, 114, 271, 340, fill);
+        for (int i = 0; i < 4; i++) {
+            float l = i % 2 == 0 ? 68 : 292, y = i < 2 ? 96 : 225;
+            write(c, name[i], l, y + 44, 26, GRAY, normal, -1);
+            write(c, car.tire(key[i]), l + 118, y + 104, 52, WHITE, bold, 1);
+            write(c, "psi", l + 180, y + 103, 22, DIM, normal, 1);
+        }
+    }
+
+    private void kmh(Canvas c) {
         int kmh = car.kmh();
         write(c, linked ? (kmh < 0 ? "--" : "" + kmh) + " km/h" : "차량 연결을 기다리는 중", CX, 392, 26, GRAY, normal, 0);
     }

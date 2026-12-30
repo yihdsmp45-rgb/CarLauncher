@@ -19,6 +19,8 @@ final class DirectCarServiceBridge {
 
     void initDriveFuel(java.io.File dir) { }
     void flushDriveFuel() { }
+    void pollTires(long now) { }
+    Boolean ready() { String v = read().get("hev.ready"); return v == null ? null : v.equals("1"); }
     void pollDriveFuelBackground() { }
     String describe(Map<String, String> now) { return "시험 " + now + "\n"; }
     void pollFast(Map<String, String> out) { out.putAll(read()); }

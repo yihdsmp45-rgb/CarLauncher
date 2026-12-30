@@ -98,6 +98,12 @@ final class Car {
 
     boolean seatKnown(boolean driver) { return whole("seat_heat." + (driver ? "driver" : "passenger")) != null; }
 
+    /** 공기압 psi. fl fr rl rr. 달리기 전에는 차가 알려 주지 않는다. */
+    String tire(String wheel) {
+        Integer v = whole("tire." + wheel);
+        return v == null || v <= 0 ? "--" : String.valueOf(v);
+    }
+
     /** 주행 가능 거리 km. */
     String range() {
         Integer km = whole("fuel.dte");

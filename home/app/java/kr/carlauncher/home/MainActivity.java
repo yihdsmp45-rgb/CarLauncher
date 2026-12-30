@@ -140,7 +140,10 @@ public final class MainActivity extends Activity implements Dash.Listener {
             case "navi": Open.navi(this); break;
             case "phone": Open.phone(this); break;
             case "radio": Open.radio(this); break;
-            case "stock": Open.stockHome(this); break;
+            case "stock":
+                SwitcherClient.sendAsync("STAY_STOCK", s -> { }); // 시동 직후라면 서비스가 다시 덮지 않게
+                Open.stockHome(this);
+                break;
             case "seat_driver": dash.seat("driver"); break;
             case "seat_passenger": dash.seat("passenger"); break;
             case "seat:close": dash.seat(""); break;
@@ -158,17 +161,18 @@ public final class MainActivity extends Activity implements Dash.Listener {
         }
     }
 
-    /** 순정 홈을 길게 누르면 기본 홈을 다시 고른다. 나머지는 길게 눌러도 한 번 누른 것과 같다. */
+    /** 순정 홈을 길게 누르면 시동 때 나올 홈을 바꾼다. 나머지는 길게 눌러도 한 번 누른 것과 같다. */
     @Override public void hold(String id) {
         if ("speedo".equals(id)) { // 속도계를 길게 누르면 점검 기록을 USB에
             if (dash.editing) return;
+            Open.say(this, "기록하고 있습니다. 15초쯤 걸립니다");
             SwitcherClient.sendAsync("SAVE_CHECK", s -> Open.say(this, !s.serviceReachable ? "차량 서비스와 연결되지 않았습니다" : s.message));
             return;
         }
         if (!"stock".equals(id)) { if (!dash.editing) tap(id); return; }
-        SwitcherClient.sendAsync("PROMPT_CHOOSER", s -> {
+        SwitcherClient.sendAsync("TOGGLE_HOME", s -> {
             if (!s.serviceReachable) Open.say(this, "차량 서비스와 연결되지 않았습니다");
-            else if (!s.message.isEmpty()) Open.say(this, s.message); // 고르는 창이 뜨면 말이 없다
+            else if (!s.message.isEmpty()) Open.say(this, s.message);
         });
     }
 

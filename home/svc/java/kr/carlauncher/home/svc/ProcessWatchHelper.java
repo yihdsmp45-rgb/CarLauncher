@@ -40,6 +40,23 @@ final class ProcessWatchHelper {
         return am;
     }
 
+    /** 지금 맨 앞 화면 "패키지/클래스". 모르면 빈 글. */
+    String topActivity() {
+        try {
+            Object service = ensureAm();
+            for (Method m : Class.forName("android.app.IActivityManager").getMethods()) {
+                if (!m.getName().equals("getTasks") || m.getParameterTypes().length != 3) continue;
+                List<?> l = (List<?>) m.invoke(service, 1, 0, null);
+                if (l != null && !l.isEmpty()) return ((ActivityManager.RunningTaskInfo) l.get(0)).topActivity.flattenToString();
+            }
+        } catch (Throwable t) {
+            System.err.println("[HomeSwitcher] getTasks error: " + t);
+        }
+        String out = PreferredHomeHelper.runCommandCapture(new String[] {"/system/bin/sh", "-c", "dumpsys activity activities | grep mFocusedActivity"}, 4000L).output;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(" ([\\w.]+)/([\\w.$]+)").matcher(out);
+        return !m.find() ? "" : m.group(1) + "/" + (m.group(2).startsWith(".") ? m.group(1) : "") + m.group(2);
+    }
+
     String getProp(String key, String fallback) {
         try {
             if (mPropGet == null) {

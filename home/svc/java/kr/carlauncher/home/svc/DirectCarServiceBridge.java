@@ -186,6 +186,22 @@ final class DirectCarServiceBridge {
         driveFuelTracker = new DriveFuelTracker(dataDir);
     }
 
+    /** 하이브리드의 READY. 모르는 차면 null. */
+    Boolean ready() {
+        Integer r = readHevFlag("HEV_RDY", -1);
+        return r == null || r < 0 || r > 1 ? null : r == 1;
+    }
+
+    private volatile int[] psi = {-1, -1, -1, -1};
+    private long lastTiresMs = -60_000L;
+
+    /** 공기압은 천천히 바뀌므로 30초에 한 번만 잠깐 듣는다. */
+    void pollTires(long now) {
+        if (now - lastTiresMs < 30_000L) return;
+        lastTiresMs = now;
+        psi = CanLog.tires();
+    }
+
     void flushDriveFuel() {
         DriveFuelTracker t = driveFuelTracker;
         if (t != null) t.flush();
@@ -307,6 +323,8 @@ final class DirectCarServiceBridge {
             s.append("없음\n");
         }
         findNames(s);
+        s.append("\n[라디오]\n").append(RadioNames.find());
+        s.append("\n[차량 신호]\n").append(CanLog.record(6000));
         return s.toString();
     }
 
@@ -393,6 +411,8 @@ final class DirectCarServiceBridge {
     void pollExtended(Map<String, String> out) {
         ensureBcmListenerRegistered();
         ensureDatcListenerRegistered();
+        int[] p = psi;
+        for (int i = 0; i < 4; i++) out.put("tire." + new String[] {"fl", "fr", "rl", "rr"}[i], String.valueOf(p[i]));
 
         // HSCAN: EV Range, SoC, Odometer, Charging, Tyres, Consumption
         Integer rangeKm = callIntArgByte(SVC_HSCAN, IFACE_HSCAN, "ableDriveDistance", (byte) 0, true);

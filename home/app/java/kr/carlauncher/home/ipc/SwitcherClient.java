@@ -381,7 +381,7 @@ public final class SwitcherClient {
     }
 
     private static String sendRawCommandBlocking(String command) throws IOException {
-        return sendRawCommandBlocking(command, "SAVE_CHECK".equals(command) ? 10000 : FAST_TIMEOUT_MS); // USB 쓰기는 오래 걸린다
+        return sendRawCommandBlocking(command, "SAVE_CHECK".equals(command) ? 40000 : "TOGGLE_HOME".equals(command) ? 12000 : FAST_TIMEOUT_MS); // 신호를 6초 받고 USB에 쓴다
     }
 
     private static String sendRawCommandBlocking(String command, int timeoutMs) throws IOException {

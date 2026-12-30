@@ -319,21 +319,6 @@ final class PreferredHomeHelper {
         }
     }
 
-    /**
-     * Clears locked HOME preferred activities and immediately dispatches an implicit HOME intent
-     * so Android's native Home chooser dialog appears on screen right away.
-     */
-    boolean promptHomeChooserNow() {
-        boolean cleared = clearHomePreferredActivities();
-        String[] cmd = new String[] {
-                "/system/bin/am", "start",
-                "-a", Intent.ACTION_MAIN,
-                "-c", Intent.CATEGORY_HOME
-        };
-        CommandResult res = runCommandCapture(cmd, 8000L);
-        return cleared && res.exitCode == 0;
-    }
-
     boolean bringHomeToFront(ComponentName target) {
         if (target == null) {
             return false;

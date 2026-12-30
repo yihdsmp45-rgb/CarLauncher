@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 12;
+    private static final int EXPECTED_APP_VERSION_CODE = 14;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -66,7 +66,7 @@ public final class HomeSwitcher {
             "media_prev", "media_next", "media_play_pause", "volume_mute_toggle"));
     private static final int MAX_IPC_LINE_BYTES = 16384;
     private static final long LOOP_TICK_MS = 2_000L;
-    private static final long BOOT_GRACE_MS = 10_000L;
+    private static final long BOOT_GRACE_MS = 4_000L;
     private static final long HEALTH_CONFIRM_MS = 25_000L;
     private static final long DEADMAN_TIMEOUT_MS = 45_000L;
     private static final long FAST_VEHICLE_POLL_MS = 100L;
@@ -140,7 +140,15 @@ public final class HomeSwitcher {
     private boolean chooserReady = false;
     private int chooserRetries = 0;
     private long lastChooserRetryMs = 0L;
-    private boolean needsInitialChooserReset = false;
+
+    /** 우리 앱 추가: 이때까지 순정 홈이 앞에 있으면 차량 홈으로 바꾼다. 시동을 걸거나 잠들었다 깨면 새로 연다. */
+    private static final long RAISE_MS = 60_000L;
+    private long raiseUntilMs;
+    private int raises;
+    private String lastTop = "";
+    private long lastSleptMs = -1L;
+    private Boolean lastReady;
+    private long stockAskedMs = -60_000L;
 
     public static void main(String[] args) {
         String dataPath = System.getenv("HOMELAUNCHER_DATA");
@@ -169,41 +177,20 @@ public final class HomeSwitcher {
         this.directCar.initDriveFuel(dataDir);
         this.modDir = modDir;
         this.state = store.load();
-        if (this.state.schemaVersion < 3) {
-            // One-time v0.4.7+ migration: earlier builds called setPreferredHome(STOCK_HOME) on shutdown/boot,
-            // locking Launcher3 as "Always" in /data/system/packages.xml and suppressing Android's native
-            // "Select a Home app" chooser when pressing the physical HOME button.
-            boolean currentlyCustom = isCustomHomePreferred();
-            if (currentlyCustom) {
-                this.state.homeEnabled = true;
-                this.state.userChoseStock = false;
-                this.state.strikes = 0;
-                this.state.trippedReason = "";
-                this.state.lastEvent = "migrated_v047_preserved_custom";
-            } else if (!"usb_kill_switch".equals(this.state.trippedReason)) {
-                this.state.homeEnabled = false;
-                this.state.userChoseStock = false;
-                this.state.strikes = 0;
-                this.state.trippedReason = "";
-                this.state.lastEvent = "migrated_v047_native_chooser";
-                this.needsInitialChooserReset = true;
-            }
-            this.state.schemaVersion = 3;
-            this.store.save(this.state);
-        }
-        if (this.state.schemaVersion < 4) {
-            // v0.4.16: builds up to 0.4.15 could record "user chose stock" when clearing the preferred
-            // HOME had silently failed. Forget that one guess so the chooser is offered again.
-            if (this.state.userChoseStock && "user_selected_stock_home".equals(this.state.lastEvent)) {
-                this.state.userChoseStock = false;
-                this.state.homeEnabled = false;
-                this.state.lastEvent = "migrated_v0416_rearm_chooser";
-            }
-            this.state.schemaVersion = 4;
-            this.store.save(this.state);
-        }
-        if (!this.state.homeEnabled && !this.state.userChoseStock && this.state.trippedReason.isEmpty()) {
-            this.needsInitialChooserReset = true;
+        // 1.13: 설치했으면 차량 홈을 기본으로 쓴다. 고르는 창을 기다리지 않는다. 그 전에 잘못 남았을 수 있는 선택은 한 번 지운다.
+        boolean first = state.schemaVersion < 5;
+        // 거듭 멈춰서 되돌린 것은 그 시동 동안만. 다음 시동에는 다시 해 본다.
+        boolean retry = "boot_strikes".equals(state.trippedReason) || "watchdog_crashes".equals(state.trippedReason);
+        if (first || retry || !state.homeEnabled && !state.userChoseStock && state.trippedReason.isEmpty()) {
+            System.out.println("[HomeSwitcher] enabling custom home; before: homeEnabled=" + state.homeEnabled + " userChoseStock=" + state.userChoseStock
+                    + " strikes=" + state.strikes + " tripped=" + state.trippedReason + " last=" + state.lastEvent);
+            state.schemaVersion = 5;
+            state.homeEnabled = true;
+            state.userChoseStock = false;
+            state.strikes = 0;
+            state.trippedReason = "";
+            state.lastEvent = first ? "enabled_by_install" : "enabled_again";
+            store.save(state);
         }
     }
 
@@ -258,6 +245,7 @@ public final class HomeSwitcher {
                 if (nowElapsed - lastVehiclePollMs >= 1800L) {
                     directCar.pollDriveFuelBackground(); // no screen polling: keep counting distance
                 }
+                directCar.pollTires(nowElapsed);
                 if (!apkSyncInProgress && nowElapsed - lastApkCheckElapsed > 60000L) {
                     lastApkCheckElapsed = nowElapsed;
                     syncModApkIfNeededAsync(); // picks up a mod update without a head-unit restart
@@ -346,24 +334,6 @@ public final class HomeSwitcher {
             return;
         }
 
-        // Arm Android's native "Select a Home app" chooser if neither launcher has been chosen by the user yet.
-        if (needsInitialChooserReset) {
-            needsInitialChooserReset = false;
-            ComponentName cur = pmHelper.resolveCurrentHome();
-            if (PreferredHomeHelper.CUSTOM_HOME.equals(cur)) {
-                state.homeEnabled = true;
-                state.userChoseStock = false;
-                state.lastEvent = "detected_existing_custom_home";
-                store.save(state);
-            } else if (!state.homeEnabled && !state.userChoseStock && state.trippedReason.isEmpty()) {
-                chooserReady = pmHelper.isResolverComponent(cur) || pmHelper.clearHomePreferredActivities();
-                chooserRetries = 0;
-                lastChooserRetryMs = now;
-                chooserArmed = true;
-                System.out.println("[HomeSwitcher] Native Android Home Chooser armed; next physical HOME press will prompt user");
-            }
-        }
-
         // Track the user's choice in Android's native Home Picker ("Select a Home app" -> Always).
         ComponentName currentHome = pmHelper.resolveCurrentHome();
         if (PreferredHomeHelper.CUSTOM_HOME.equals(currentHome) && deadmanDeadlineMs == 0L) {
@@ -403,6 +373,7 @@ public final class HomeSwitcher {
         if (!bootAutoChecked && now >= bootGraceDeadlineMs) {
             bootAutoChecked = true;
             maybeActivateAfterGrace(now);
+            startRaising(now, "시동");
             currentHome = pmHelper.resolveCurrentHome();
         }
 
@@ -431,6 +402,8 @@ public final class HomeSwitcher {
                 }
             }
         }
+
+        if (bootAutoChecked) raiseIfStock(now);
 
         // Layer 2: Clear boot strikes once custom Home stays healthy past HEALTH_CONFIRM_MS
         if (healthConfirmDeadlineMs > 0L && now >= healthConfirmDeadlineMs) {
@@ -489,17 +462,64 @@ public final class HomeSwitcher {
             hotRestartPendingBringFront = false;
             lastPreferredReassertMs = now;
             healthConfirmDeadlineMs = now + HEALTH_CONFIRM_MS;
-            pmHelper.bringHomeToFront(PreferredHomeHelper.CUSTOM_HOME);
         } else {
             lastError = "replacePreferredActivity failed on boot activation";
         }
+    }
+
+    private void startRaising(long now, String why) {
+        raiseUntilMs = now + RAISE_MS;
+        raises = 0;
+        lastTop = "";
+        System.out.println("[HomeSwitcher] raise window: " + why + " elapsed=" + now);
+    }
+
+    /**
+     * 이 차는 시동을 걸 때 기본 홈과 상관없이 순정 홈을 켠다(12-30 실차 기록). 순정 홈이 앞에 있을 때만 바꾼다.
+     * 내비처럼 끄기 전에 보던 화면이 되살아난 것이나 후방 카메라는 건드리지 않는다.
+     */
+    private void raiseIfStock(long now) {
+        long slept = now - SystemClock.uptimeMillis();
+        if (lastSleptMs >= 0L && slept - lastSleptMs > 5_000L) startRaising(now, "잠들었다 깸");
+        lastSleptMs = slept;
+        Boolean ready = directCar.ready();
+        if (Boolean.TRUE.equals(ready) && Boolean.FALSE.equals(lastReady)) startRaising(now, "READY 켜짐");
+        if (ready != null) lastReady = ready;
+        if (now >= raiseUntilMs || !state.homeEnabled || state.userChoseStock || !state.trippedReason.isEmpty()) return;
+        String top = procWatch.topActivity();
+        if (!top.equals(lastTop)) {
+            lastTop = top;
+            System.out.println("[HomeSwitcher] top=" + top + " elapsed=" + now);
+        }
+        boolean stock = top.startsWith(PreferredHomeHelper.STOCK_HOME.getPackageName() + "/") || top.contains("ResolverActivity");
+        if (!stock || raises >= 5) return;
+        raises++;
+        boolean ok = pmHelper.bringHomeToFront(PreferredHomeHelper.CUSTOM_HOME);
+        System.out.println("[HomeSwitcher] raise " + raises + " ok=" + ok);
+    }
+
+    /** 점검 기록에 넣는 홈 전환 상태와 서비스 기록의 끝부분. */
+    private String homeLog() {
+        StringBuilder s = new StringBuilder("\n[홈 전환]\n");
+        s.append("기본 홈 ").append(pmHelper.resolveCurrentHome()).append("\n후보 ").append(Arrays.toString(pmHelper.queryHomeSet(null)))
+                .append("\nhomeEnabled=").append(state.homeEnabled).append(" userChoseStock=").append(state.userChoseStock).append(" strikes=").append(state.strikes)
+                .append(" tripped=").append(state.trippedReason).append(" last=").append(state.lastEvent).append(" elapsed=").append(SystemClock.elapsedRealtime()).append('\n');
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile("/data/local/tmp/carhome.log", "r")) {
+            byte[] b = new byte[(int) Math.min(f.length(), 40_000L)];
+            f.seek(f.length() - b.length);
+            f.readFully(b);
+            s.append(new String(b, "UTF-8"));
+        } catch (IOException e) {
+            s.append(e).append('\n');
+        }
+        return s.toString();
     }
 
     private void revertLocked(String reason, boolean persistDisable, String toastMsg) {
         deadmanDeadlineMs = 0L;
         healthConfirmDeadlineMs = 0L;
         chooserArmed = false;
-        needsInitialChooserReset = false;
+        raiseUntilMs = 0L;
         if (persistDisable) {
             state.homeEnabled = false;
             state.strikes = 0;
@@ -518,29 +538,34 @@ public final class HomeSwitcher {
     private synchronized JSONObject handleCommand(String line) throws Exception {
         String cmd = line == null ? "" : line.trim();
         long now = SystemClock.elapsedRealtime();
-        if ("PROMPT_CHOOSER".equals(cmd)) {
-            UsbSafetyMonitor.Signal usb = usbMon.scan();
-            if (usb != UsbSafetyMonitor.Signal.NONE) {
-                lastError = "USB safety file (" + usb.name() + ") prevents activation";
-                return buildStatusJson(now, false, lastError);
+        if ("TOGGLE_HOME".equals(cmd)) {
+            if (usbMon.scan() != UsbSafetyMonitor.Signal.NONE) {
+                return buildStatusJson(now, false, "꽂혀 있는 복구 USB를 먼저 빼 주세요");
             }
-            deadmanDeadlineMs = 0L;
-            healthConfirmDeadlineMs = 0L;
-            state.homeEnabled = false;
+            if (state.homeEnabled && !state.userChoseStock && state.trippedReason.isEmpty()) {
+                if (now - stockAskedMs > 8_000L) { // 잘못 눌러 바뀌지 않게 한 번 더 묻는다
+                    stockAskedMs = now;
+                    return buildStatusJson(now, true, "한 번 더 길게 누르면 시동 때 순정 홈이 나옵니다");
+                }
+                stockAskedMs = -60_000L;
+                state.userChoseStock = true;
+                revertLocked("manual_revert", true, "이제 시동을 걸면 순정 홈이 나옵니다");
+                return buildStatusJson(now, true, "");
+            }
+            state.homeEnabled = true;
             state.userChoseStock = false;
-            state.trippedReason = "";
             state.strikes = 0;
-            state.lastEvent = "manual_prompt_chooser";
+            state.trippedReason = "";
+            state.lastEvent = "toggled_custom";
             store.save(state);
-            chooserArmed = true;
-            needsInitialChooserReset = false;
-            lastError = "";
-            boolean ok = pmHelper.promptHomeChooserNow();
-            chooserReady = pmHelper.isResolverComponent(pmHelper.resolveCurrentHome());
-            chooserRetries = 0;
-            lastChooserRetryMs = now;
-            return buildStatusJson(now, true,
-                    ok ? "" : "HOME 버튼을 누르면 고를 수 있습니다");
+            chooserArmed = false;
+            procWatch.resetWatch();
+            lastPreferredReassertMs = now;
+            pmHelper.setPreferredHome(PreferredHomeHelper.CUSTOM_HOME); // 안 되면 tick이 다시 한다
+            return buildStatusJson(now, true, "이제 시동을 걸면 차량 홈이 나옵니다");
+        } else if ("STAY_STOCK".equals(cmd)) {
+            raiseUntilMs = 0L; // 사용자가 '순정 홈'을 눌렀으니 다시 덮지 않는다
+            return buildStatusJson(now, true, "ok");
         } else if ("ACTIVATE_TEST".equals(cmd)) {
             UsbSafetyMonitor.Signal usb = usbMon.scan();
             if (usb != UsbSafetyMonitor.Signal.NONE) {
@@ -552,7 +577,6 @@ public final class HomeSwitcher {
                 return buildStatusJson(now, false, lastError);
             }
             chooserArmed = false;
-            needsInitialChooserReset = false;
             state.userChoseStock = false;
             state.trippedReason = "";
             state.strikes = 0;
@@ -576,7 +600,6 @@ public final class HomeSwitcher {
                 return buildStatusJson(now, false, lastError);
             }
             chooserArmed = false;
-            needsInitialChooserReset = false;
             if (!isCustomHomePreferred()) {
                 if (!pmHelper.setPreferredHome(PreferredHomeHelper.CUSTOM_HOME)) {
                     lastError = "IPackageManager.replacePreferredActivity failed";
@@ -656,7 +679,7 @@ public final class HomeSwitcher {
             synchronized (liveVehicleLock) {
                 now = new LinkedHashMap<String, String>(mergedVehicleValues);
             }
-            String why = CheckFile.save(directCar.describe(now));
+            String why = CheckFile.save(directCar.describe(now) + homeLog());
             return new JSONObject().put("ok", why.isEmpty()).put("message", why.isEmpty() ? "USB에 저장했습니다" : why);
         }
         if ("HMGAPI_MODS".equals(cmd)) {
@@ -1099,7 +1122,6 @@ public final class HomeSwitcher {
                                     synchronized (HomeSwitcher.this) {
                                         procWatch.resetWatch();
                                         chooserArmed = false;
-                                        needsInitialChooserReset = false;
                                     }
                                     pmHelper.bringHomeToFront(PreferredHomeHelper.CUSTOM_HOME);
                                 }
@@ -1110,7 +1132,6 @@ public final class HomeSwitcher {
                                     chooserRetries = 0;
                                     lastChooserRetryMs = SystemClock.elapsedRealtime();
                                     chooserArmed = true;
-                                    needsInitialChooserReset = false;
                                 }
                             }
                         }
