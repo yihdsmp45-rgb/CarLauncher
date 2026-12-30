@@ -15,6 +15,8 @@ final class Look {
     static final int AMBER = 0xFFF0B45A;
 
     int hue = 172, vivid = 66, back = BLACK, car = CAR, size = 100, lift = 0, strength = 100, fuel = 0;
+    /** 가운데에 순정 내비 지도를 보일지. 아니면 곡 정보. */
+    boolean map = true;
     final List<int[]> mine = new ArrayList<>();
 
     /** 고른 색, 밝은 것, 켜진 버튼, 켜진 버튼 어두운 쪽, 테두리, 카드 두 색, 바탕, 글자로 쓰는 고른 색, 바탕 아래쪽 빛, 막대의 빈 자리. */
@@ -32,6 +34,7 @@ final class Look {
         l.lift = clamp(p.getInt("lift", l.lift), -50, 50);
         l.strength = clamp(p.getInt("strength", l.strength), 10, 100);
         l.fuel = clamp(p.getInt("fuel", 0), 0, 4);
+        l.map = p.getBoolean("map", true);
         l.mine.addAll(parse(p.getString("mine", "")));
         l.colors();
         return l;
@@ -39,12 +42,12 @@ final class Look {
 
     boolean save(SharedPreferences p) {
         return p.edit().putInt("hue", hue).putInt("vivid", vivid).putInt("back", back).putInt("car", car).putInt("size", size)
-                .putInt("lift", lift).putInt("strength", strength).putInt("fuel", fuel).putString("mine", format(mine)).commit();
+                .putInt("lift", lift).putInt("strength", strength).putInt("fuel", fuel).putBoolean("map", map).putString("mine", format(mine)).commit();
     }
 
     Look copy() {
         Look l = new Look();
-        l.hue = hue; l.vivid = vivid; l.back = back; l.car = car; l.size = size; l.lift = lift; l.strength = strength; l.fuel = fuel;
+        l.hue = hue; l.vivid = vivid; l.back = back; l.car = car; l.size = size; l.lift = lift; l.strength = strength; l.fuel = fuel; l.map = map;
         for (int[] m : mine) l.mine.add(m.clone());
         l.colors();
         return l;

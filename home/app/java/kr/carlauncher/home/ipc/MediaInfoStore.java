@@ -149,6 +149,12 @@ public final class MediaInfoStore {
         return truthy(VALUES.get("media.playstate"));
     }
 
+    /** 점검 기록용: 지금 라디오 채널과 앞뒤 채널 이름. */
+    public static String radioNow() {
+        return VALUES.get("media.station") + " " + VALUES.get("media.freq") + " [" + VALUES.get("media.raw.radio.preset_num")
+                + ", 앞 " + VALUES.get("media.raw.radio.prev_channel_name") + ", 뒤 " + VALUES.get("media.raw.radio.next_channel_name") + "]";
+    }
+
     static boolean isRadioSource() {
         return "radio".equals(VALUES.get("media.source"));
     }

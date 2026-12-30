@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.widget.FrameLayout;
 import kr.carlauncher.home.ipc.BtAvrcp;
 import kr.carlauncher.home.ipc.CarPlayFix;
 import kr.carlauncher.home.ipc.MediaInfoStore;
@@ -22,6 +23,8 @@ public final class MainActivity extends Activity implements Dash.Listener {
     private final TelemetryModel telemetry = new TelemetryModel();
     private SharedPreferences prefs;
     private Dash dash;
+    private NaviMap map;
+    private Radio radio;
     private Look before;             // 꾸미기를 열 때의 모습
     private Bitmap photo, trying;    // 저장된 사진, 저장 전 사진
     private BroadcastReceiver songs;
@@ -47,7 +50,11 @@ public final class MainActivity extends Activity implements Dash.Listener {
         prefs = getSharedPreferences("look", MODE_PRIVATE);
         BtAvrcp.init(this);
         dash = new Dash(this, Look.load(prefs), new Car(TelemetryModel.Snapshot.EMPTY, false), this);
-        setContentView(dash);
+        FrameLayout all = new FrameLayout(this);
+        all.addView(dash);
+        setContentView(all);
+        map = new NaviMap(this, all, dash, prefs);
+        radio = new Radio(this, () -> Open.say(this, "라디오 채널을 넘기지 못했습니다"));
         fullScreen();
         Photo.waiting(this).delete();
         new Thread(() -> {
@@ -68,10 +75,12 @@ public final class MainActivity extends Activity implements Dash.Listener {
         CarPlayFix.ensureBound();
         handler.removeCallbacks(tick);
         handler.post(tick);
+        map.start();
     }
 
     @Override protected void onPause() {
         front = false;
+        map.stop();
         handler.removeCallbacks(tick);
         telemetry.stop();
         dash.seat("");
@@ -80,6 +89,8 @@ public final class MainActivity extends Activity implements Dash.Listener {
     }
 
     @Override protected void onDestroy() {
+        map.close();
+        radio.close();
         telemetry.setListener(null);
         telemetry.stop();
         handler.removeCallbacksAndMessages(null);
@@ -189,6 +200,10 @@ public final class MainActivity extends Activity implements Dash.Listener {
             if ("bt".equals(MediaInfoStore.currentSource()) && BtAvrcp.togglePlayPause(MediaInfoStore.isPlayingNow())) return;
             cmd = MediaInfoStore.resolveCarCommand(id);
         }
+        if (("media_prev".equals(id) || "media_next".equals(id)) && "radio".equals(MediaInfoStore.currentSource())) {
+            radio.skip("media_next".equals(id));
+            return;
+        }
         SwitcherClient.sendCarCommandAsync(cmd, arg, (ok, message) -> {
             telemetry.requestImmediateRefresh();
             if (ok || message != null && message.startsWith("Busy")) return; // 앞 명령이 아직 가는 중
@@ -237,6 +252,9 @@ public final class MainActivity extends Activity implements Dash.Listener {
         ok &= dash.look.save(prefs);
         dash.setPhoto(photo);
         dash.edit(false);
+        map.stop();
+        map.forgive();
+        map.start();
         Open.say(this, ok ? "저장했습니다" : "저장하지 못했습니다");
     }
 
