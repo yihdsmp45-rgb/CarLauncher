@@ -16,6 +16,7 @@ import kr.carlauncher.home.ipc.CarPlayFix;
 import kr.carlauncher.home.ipc.MediaInfoStore;
 import kr.carlauncher.home.ipc.SwitcherClient;
 import kr.carlauncher.home.ipc.TelemetryModel;
+import kr.carlauncher.home.ipc.WarmPlan;
 
 /** 순정 홈 대신 뜨는 화면. 차 값은 서비스(carhome-svc)가 읽어 주고, 여기서는 보여 주고 버튼만 전한다. */
 public final class MainActivity extends Activity implements Dash.Listener {
@@ -30,6 +31,9 @@ public final class MainActivity extends Activity implements Dash.Listener {
     private BroadcastReceiver songs;
     private int missed = 2;          // 서비스 답을 연달아 못 받은 횟수
     private String artPath = "";
+    private WarmPlan planBefore;     // 꾸미기를 열 때의 오토워머 설정
+    private int planTries = 5;       // 서비스에 설정을 알려 줄 남은 횟수. 0이면 알렸거나 그만둠
+    private String warmSeen = "";    // 이미 보인 오토워머 알림의 번호
     private boolean front;
 
     private final Runnable tick = new Runnable() {
@@ -37,6 +41,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
             if (!front) return;
             SwitcherClient.sendAsync("STATUS", s -> {
                 missed = s.serviceReachable ? 0 : missed + 1;
+                if (s.serviceReachable && planTries > 0 && !dash.editing) sendPlan(false);
                 refresh();
             });
             refresh();
@@ -50,6 +55,8 @@ public final class MainActivity extends Activity implements Dash.Listener {
         prefs = getSharedPreferences("look", MODE_PRIVATE);
         BtAvrcp.init(this);
         dash = new Dash(this, Look.load(prefs), new Car(TelemetryModel.Snapshot.EMPTY, false), this);
+        WarmPlan plan = WarmPlan.parse(prefs.getString("warmer", ""));
+        if (plan != null) dash.plan = plan; else planTries = 0; // 고른 적이 없으면 서비스도 꺼진 채다
         FrameLayout all = new FrameLayout(this);
         all.addView(dash);
         setContentView(all);
@@ -125,6 +132,12 @@ public final class MainActivity extends Activity implements Dash.Listener {
             cancel();
             Open.say(this, "출발해서 화면 꾸미기를 닫았습니다");
         }
+        String warm = linked ? s.getRaw("warmer.note") : "";
+        int bar = warm.indexOf('|');
+        if (bar > 0 && !warm.substring(0, bar).equals(warmSeen)) {
+            warmSeen = warm.substring(0, bar);
+            dash.warmed(warm.substring(bar + 1));
+        }
         String path = CarPlayFix.art(s, "bt.art", s.getRaw("bt.art"));
         if (!CarPlayFix.show(s, "bt.art", path)) path = "";
         if (path.equals(artPath)) return;
@@ -162,7 +175,14 @@ public final class MainActivity extends Activity implements Dash.Listener {
             case "speedo": if (!dash.editing) dash.flip(); break;
             case "save": save(); break;
             case "cancel": cancel(); break;
-            case "reset": dash.look = dash.look.first(); dash.repaint(); break;
+            case "reset":
+                if (dash.warming) dash.plan = new WarmPlan(); else dash.look = dash.look.first();
+                dash.repaint();
+                break;
+            case "warm:off":
+                dash.warmed("");
+                SwitcherClient.sendAsync("WARMER_OFF", s -> Open.say(this, s.serviceReachable ? "오토워머가 켠 것을 껐습니다" : "차량 서비스와 연결되지 않았습니다"));
+                break;
             case "ask1": case "ask2": case "ask3": case "ask4":
                 dash.look.fuel = id.charAt(3) - '0';
                 if (!dash.look.save(prefs)) Open.say(this, "저장하지 못했습니다");
@@ -218,6 +238,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
         if (dash.editing) return;
         if (dash.car.moving()) { Open.say(this, "화면 꾸미기는 멈춰 있을 때만 열립니다"); return; }
         before = dash.look.copy();
+        planBefore = dash.plan.copy();
         dash.edit(true);
     }
 
@@ -250,18 +271,33 @@ public final class MainActivity extends Activity implements Dash.Listener {
             trying = null;
         }
         ok &= dash.look.save(prefs);
+        boolean plan = !dash.plan.toString().equals(planBefore.toString());
+        if (plan) ok &= prefs.edit().putString("warmer", dash.plan.toString()).commit();
         dash.setPhoto(photo);
         dash.edit(false);
         map.stop();
         map.forgive();
         map.start();
-        Open.say(this, ok ? "저장했습니다" : "저장하지 못했습니다");
+        if (ok && plan) { planTries = 5; sendPlan(true); }
+        else Open.say(this, ok ? "저장했습니다" : "저장하지 못했습니다");
+    }
+
+    /** 오토워머 설정을 서비스에 알린다. 못 알렸으면 tick이 다시 한다. */
+    private void sendPlan(boolean say) {
+        planTries--;
+        String sent = dash.plan.toString();
+        SwitcherClient.sendAsync("WARMER|" + sent, s -> {
+            boolean ok = s.serviceReachable && s.ok && s.message.equals("warmer");
+            if (ok && sent.equals(prefs.getString("warmer", ""))) planTries = 0;
+            if (say) Open.say(this, !ok ? "저장했지만 차량 서비스에 아직 전하지 못했습니다" : dash.plan.on ? "저장했습니다. 다음 시동부터 켭니다" : "저장했습니다");
+        });
     }
 
     private void cancel() {
         trying = null;
         Photo.waiting(this).delete();
         dash.look = before;
+        dash.plan = planBefore;
         dash.setPhoto(photo);
         dash.edit(false);
         dash.repaint();

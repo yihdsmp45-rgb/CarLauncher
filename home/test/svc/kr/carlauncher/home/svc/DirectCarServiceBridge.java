@@ -35,6 +35,7 @@ final class DirectCarServiceBridge {
             String who = cmd.contains("driver") ? "driver" : "passenger", kind = cmd.startsWith("seat_heat") ? "seat_heat." : "seat_vent.";
             v.put("seat_heat." + who, "0"); v.put("seat_vent." + who, "0"); v.put(kind + who, arg);
         }
+        if (cmd.equals("wheel_heat_toggle")) v.put("wheel_heat", "1".equals(latest.get("wheel_heat")) ? "0" : "1"); // 진짜처럼 알려 준 값의 반대로
         if (cmd.equals("climate_ac_toggle")) v.put("climate.ac", "1".equals(v.get("climate.ac")) ? "0" : "1");
         if (cmd.equals("climate_driver_temp_up")) v.put("climate.driver_temp", "" + (Float.parseFloat(v.get("climate.driver_temp")) + .5f));
         try (FileWriter w = new FileWriter(FILE)) { for (Map.Entry<String, String> e : v.entrySet()) w.write(e.getKey() + "=" + e.getValue() + "\n"); } catch (Exception e) { return new CommandReply(false, "" + e); }

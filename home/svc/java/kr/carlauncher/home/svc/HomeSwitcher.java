@@ -9,6 +9,7 @@ import android.util.Base64;
 
 import kr.carlauncher.home.ipc.TemperatureNormalizer;
 import kr.carlauncher.home.ipc.VehicleQueryClient;
+import kr.carlauncher.home.ipc.WarmPlan;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 16;
+    private static final int EXPECTED_APP_VERSION_CODE = 17;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -152,6 +153,87 @@ public final class HomeSwitcher {
     private Boolean lastReady;
     private long stockAskedMs = -60_000L;
 
+    /** 오토워머가 차를 보고 시키는 길. */
+    private final Warmer warmer = new Warmer(new Warmer.CarLink() {
+        @Override public Boolean ready() { return directCar.ready(); }
+        @Override public void wake() {
+            synchronized (vehiclePollLock) {
+                lastVehicleDemandMs = SystemClock.elapsedRealtime();
+                vehiclePollLock.notifyAll();
+            }
+        }
+        @Override public Map<String, String> values() {
+            synchronized (liveVehicleLock) { return new LinkedHashMap<String, String>(mergedVehicleValues); }
+        }
+        @Override public boolean send(String cmd, String arg) {
+            Map<String, String> snap = values();
+            if (cmd.startsWith("wheel_heat_")) { // 누를 때마다 바뀌는 명령이라, 지금 반대라고 알려 원하는 쪽으로만 가게 한다
+                snap.put("wheel_heat", cmd.endsWith("_on") ? "0" : "1");
+                cmd = "wheel_heat_toggle";
+            }
+            DirectCarServiceBridge.CommandReply r = directCar.executeCommand(cmd, arg, snap);
+            System.out.println("[Warmer] " + cmd + " " + arg + " → " + r.ok + " " + r.message);
+            return r.ok;
+        }
+        @Override public boolean allowed() { return state.homeEnabled && !state.userChoseStock && !isModDisabled(); }
+    });
+    private final Object warmerLock = new Object();
+    private final File warmerFile, warmerBoot;
+
+    private void startWarmer() {
+        try {
+            WarmPlan p = warmerFile.isFile() ? WarmPlan.parse(readTextFileLimited(warmerFile, 200)) : null;
+            if (p != null) warmer.plan = p;
+        } catch (IOException e) {
+            System.err.println("[Warmer] " + e);
+        }
+        final long start = SystemClock.elapsedRealtime();
+        final String boot = bootId();
+        Thread t = new Thread("carhome-svc-warmer") {
+            @Override public void run() {
+                // 서비스만 다시 켜진 것이면 시동을 켠 것이 아니다
+                boolean first = startedAsColdBoot && !boot.equals(readBoot());
+                while (running) {
+                    try {
+                        if (serverSocket != null) { // 바꾸는 중이라 옛 서비스가 남아 있으면 둘이 함께 켜지 않는다
+                            long now = SystemClock.elapsedRealtime();
+                            if (first) { first = false; writeText(warmerBoot, boot); warmer.arm(now, "시동"); }
+                            warmer.tick(now, now - SystemClock.uptimeMillis());
+                        }
+                        synchronized (warmerLock) { warmerLock.wait(1000L); }
+                    } catch (InterruptedException e) {
+                        return;
+                    } catch (Throwable e) {
+                        System.err.println("[Warmer] " + e);
+                        SystemClock.sleep(1000L);
+                    }
+                }
+            }
+        };
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private String readBoot() {
+        try { return warmerBoot.isFile() ? readTextFileLimited(warmerBoot, 200) : ""; } catch (IOException e) { return ""; }
+    }
+
+    private static String bootId() {
+        try { return readTextFileLimited(new File("/proc/sys/kernel/random/boot_id"), 200).trim(); } catch (IOException e) { return "?"; }
+    }
+
+    private static boolean writeText(File f, String text) {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+            out.write(text.getBytes("UTF-8"));
+            out.getFD().sync();
+        } catch (IOException e) {
+            System.err.println("[Warmer] " + e);
+            return false;
+        }
+        return tmp.renameTo(f);
+    }
+
     public static void main(String[] args) {
         String dataPath = System.getenv("HOMELAUNCHER_DATA");
         if (dataPath == null || dataPath.trim().isEmpty()) {
@@ -178,6 +260,8 @@ public final class HomeSwitcher {
         this.store = new SwitcherStateStore(dataDir);
         this.directCar.initDriveFuel(dataDir);
         this.modDir = modDir;
+        this.warmerFile = new File(dataDir, "warmer.txt");
+        this.warmerBoot = new File(dataDir, "warmer-boot.txt");
         this.state = store.load();
         // 1.13: 설치했으면 차량 홈을 기본으로 쓴다. 고르는 창을 기다리지 않는다. 그 전에 잘못 남았을 수 있는 선택은 한 번 지운다.
         boolean first = state.schemaVersion < 5;
@@ -239,6 +323,7 @@ public final class HomeSwitcher {
         startIpcServer();
         syncModApkIfNeededAsync();
         startVehiclePoller();
+        startWarmer();
 
         try {
             while (running) {
@@ -709,6 +794,17 @@ public final class HomeSwitcher {
             String why = CheckFile.save(directCar.describe(now) + homeLog());
             return new JSONObject().put("ok", why.isEmpty()).put("message", why.isEmpty() ? "USB에 저장했습니다" : why);
         }
+        if (cmd.startsWith("WARMER|")) {
+            WarmPlan p = WarmPlan.parse(cmd.substring(7));
+            boolean ok = p != null && (p.toString().equals(warmer.plan.toString()) && warmerFile.isFile() || writeText(warmerFile, p.toString()));
+            if (ok) warmer.plan = p;
+            return new JSONObject().put("ok", ok).put("message", ok ? "warmer" : "저장하지 못했습니다");
+        }
+        if ("WARMER_OFF".equals(cmd)) {
+            warmer.off();
+            synchronized (warmerLock) { warmerLock.notifyAll(); }
+            return new JSONObject().put("ok", true).put("message", "warmer");
+        }
         if ("HMGAPI_MODS".equals(cmd)) {
             return handleListHmgApiLauncherEntries();
         }
@@ -735,6 +831,7 @@ public final class HomeSwitcher {
         if (!ALLOWED_CAR_CMDS.contains(carCmd)) {
             return buildCarCmdJson(false, "Not allowed: " + carCmd);
         }
+        warmer.touched(carCmd);
         if (!inFlightCarCmds.add(carCmd)) {
             return buildCarCmdJson(false, "Busy / timed out on this vehicle: " + carCmd);
         }
@@ -891,6 +988,8 @@ public final class HomeSwitcher {
             }
         }
         TemperatureNormalizer.normalizeVehicleMap(mergedVehicleValues);
+        String warm = warmer.note(SystemClock.elapsedRealtime());
+        if (!warm.isEmpty()) mergedVehicleValues.put("warmer.note", warm);
         if (cachedVehicleJson != null && mergedVehicleValues.equals(published)) return; // 그대로면 답도 글자까지 같게 두어 앱이 다시 풀지 않는다
         published = new LinkedHashMap<String, String>(mergedVehicleValues);
 

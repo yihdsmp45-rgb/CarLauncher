@@ -11,6 +11,7 @@ import android.view.View;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import kr.carlauncher.home.ipc.WarmPlan;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
@@ -40,7 +41,7 @@ final class Dash extends View {
         Button(String id, String icon, String name, float l, float t, float r, float b) { this.id = id; this.icon = icon; this.name = name; box = new RectF(l, t, r, b); }
     }
 
-    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>();
+    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>(), warm = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG), picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), normal = Typeface.SANS_SERIF, thin = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -52,6 +53,15 @@ final class Dash extends View {
     Look look;
     Car car;
     boolean linked, editing, asking;
+    /** 오토워머 설정. */
+    WarmPlan plan = new WarmPlan();
+    /** 꾸미기 카드에서 오토워머를 보고 있는지. */
+    boolean warming;
+    /** 오토워머가 켰다는 알림. 지도 위에 10초. */
+    private String warmed = "";
+    private boolean cooled;
+    private final Runnable cool = () -> warmed("");
+    private final Button warmOff = new Button("warm:off", null, "끄기", 1092, 48, 1208, 104);
     private Bitmap photo, body, lights, scene, art;
     private Shader backdrop;
     private Button pressed;
@@ -116,15 +126,28 @@ final class Dash extends View {
         panel.add(new Button("lift", null, "", 1326, 264, 1870, 324));
         panel.add(new Button("strength", null, "", 1326, 334, 1870, 394));
         seg("fuel", 1348, 404, "휘발유", "디젤", "LPG", "하이브리드");
+        // 꾸미기와 오토워머를 오가는 이름표. 오토워머는 온도 세 줄, 줄마다 − + 와 칸 셋
+        panel.add(new Button("tab0", null, "화면 꾸미기", 540, 46, 740, 110));
+        panel.add(new Button("tab1", null, "오토워머", 752, 46, 902, 110));
+        for (int i = 0; i < 3; i++) {
+            float t = 160 + i * 82, b = t + 72;
+            warm.add(new Button("at" + i + "-", null, "−", 552, t, 624, b));
+            warm.add(new Button("at" + i + "+", null, "+", 828, t, 900, b));
+            for (int k = 0; k < (i == 2 ? 2 : 3); k++) warm.add(new Button("cell" + i + k, null, "", 920 + k * 314, t, 1220 + k * 314, b));
+        }
+        seg(warm, "warm", 672, 414, "켬", "끔");
+        seg(warm, "after", 1348, 414, "그대로", "2단 유지", "1단으로", "끄기");
         for (int i = 1; i <= 4; i++) { float l = 552 + (i - 1) * 327.5f; ask.add(new Button("ask" + i, "fuel", Look.FUELS[i], l, 200, l + 313.5f, 440)); }
         repaint();
     }
 
     private boolean hybrid() { return look.fuel == Look.HYBRID; }
 
-    private void seg(String id, float left, float top, String... names) {
+    private void seg(String id, float left, float top, String... names) { seg(panel, id, left, top, names); }
+
+    private static void seg(List<Button> to, String id, float left, float top, String... names) {
         float w = 500f / names.length;
-        for (int i = 0; i < names.length; i++) panel.add(new Button(id + i, null, names[i], left + i * w, top, left + (i + 1) * w, top + 60));
+        for (int i = 0; i < names.length; i++) to.add(new Button(id + i, null, names[i], left + i * w, top, left + (i + 1) * w, top + 60));
     }
 
     // ---- 바뀐 것 알리기 ----
@@ -164,6 +187,16 @@ final class Dash extends View {
         if (!s.isEmpty()) postDelayed(clear, 3000);
     }
 
+    /** 오토워머가 켠 것을 10초 보인다. 빈 글이면 지운다. */
+    void warmed(String s) {
+        removeCallbacks(cool);
+        if (pressed == warmOff) press(null);
+        cooled = s.startsWith("v"); // 첫 글자는 v 통풍, h 열선
+        warmed = s.isEmpty() ? s : s.substring(1);
+        redraw(MID);
+        if (!s.isEmpty()) postDelayed(cool, 10_000);
+    }
+
     void setArt(Bitmap b) { art = b; redraw(MID); }
 
     void setPhoto(Bitmap b) { photo = b; scene = null; redraw(LEFT); }
@@ -198,7 +231,7 @@ final class Dash extends View {
         c.drawRect(0, 0, 1920, 720, fill);
         fill.setShader(null);
         left(c);
-        if (editing) panel(c); else if (asking) ask(c); else { song(c); right(c); }
+        if (editing) panel(c); else if (asking) ask(c); else { song(c); right(c); if (!warmed.isEmpty()) warmed(c); }
         strip(c);
         if (!note.isEmpty()) note(c);
     }
@@ -599,12 +632,21 @@ final class Dash extends View {
 
     private void panel(Canvas c) {
         card(c, PANEL, 22, false);
-        write(c, "화면 꾸미기", 552, 90, 32, WHITE, bold, -1);
+        for (Button k : panel) if (common(k)) {
+            boolean tab = k.id.startsWith("tab");
+            if (!tab) { key(c, k, k.id.equals("save")); write(c, k.name, k.box.centerX(), k.box.centerY() + 9, 25, WHITE, normal, 0); continue; }
+            boolean on = k.id.equals("tab1") == warming;
+            write(c, k.name, k.box.left + 12, 90, 32, on || k == pressed ? WHITE : 0xFF6B7B81, bold, -1);
+            fill.setColor(look.accent);
+            if (on) c.drawRoundRect(new RectF(k.box.left + 12, 104, k.box.left + 12 + text.measureText(k.name), 108), 2, 2, fill);
+        }
+        if (warming) { warm(c); return; }
         String[] a = {"전체 색", "색 고르기", "선명하게", "배경", "내 색", "가운데"}, b = {"차량 사진", "크기", "위아래", "진하기", "유종"};
         for (int i = 0; i < a.length; i++) write(c, a[i], 552, 163 + i * 70, 25, GRAY, normal, -1);
         for (int i = 0; i < b.length; i++) write(c, b[i], 1228, 163 + i * 70, 25, GRAY, normal, -1);
         write(c, "지도는 순정 내비 지도입니다. 안 나오면 곡 정보가 보입니다", 1228, 512, 22, DIM, normal, -1);
         for (Button k : panel) {
+            if (common(k)) continue;
             float x = k.box.centerX(), y = k.box.centerY();
             if (k.id.startsWith("swatch")) {
                 int[] s = Look.SWATCHES[k.id.charAt(6) - '0'];
@@ -621,27 +663,99 @@ final class Dash extends View {
                 }
             } else if (range(k.id) != null) slider(c, k);
             else if (k.id.startsWith("back") || k.id.startsWith("car") || k.id.startsWith("fuel") || k.id.startsWith("map")) {
-                int i = k.id.charAt(k.id.length() - 1) - '0';
-                if (i == 0) {
-                    stroke.setColor(look.line);
-                    stroke.setStrokeWidth(2);
-                    c.drawRoundRect(new RectF(k.box.left + 1, k.box.top + 1, k.box.left + 499, k.box.bottom - 1), 16, 16, stroke);
-                }
-                boolean on = i == (k.id.startsWith("back") ? look.back : k.id.startsWith("car") ? look.car : k.id.startsWith("map") ? look.map ? 0 : 1 : look.fuel - 1);
-                if (on || k == pressed) {
-                    RectF r = new RectF(k.box.left + 2, k.box.top + 2, k.box.right - 2, k.box.bottom - 2);
-                    fill.setColor(look.on);
-                    c.drawRoundRect(r, 14, 14, fill);
-                    stroke.setColor(look.accent);
-                    stroke.setStrokeWidth(2);
-                    if (on) c.drawRoundRect(r, 14, 14, stroke);
-                }
-                write(c, k.name, x, y + 9, k.id.startsWith("fuel") ? 21 : 24, WHITE, on ? bold : normal, 0);
+                option(c, k, k.id.startsWith("back") ? look.back : k.id.startsWith("car") ? look.car : k.id.startsWith("map") ? look.map ? 0 : 1 : look.fuel - 1, k.id.startsWith("fuel") ? 21 : 24);
             } else {
-                key(c, k, k.id.equals("save"));
+                key(c, k, false);
                 write(c, k.name, x, y + 9, 25, WHITE, normal, 0);
             }
         }
+    }
+
+    /** 꾸미기와 오토워머에 함께 있는 것: 이름표, 처음으로, 취소, 저장. */
+    private static boolean common(Button k) { return k.id.startsWith("tab") || k.id.equals("reset") || k.id.equals("cancel") || k.id.equals("save"); }
+
+    /** 나란한 것 중 하나를 고르는 칸. 이름 끝 숫자가 now면 켜진 것. */
+    private void option(Canvas c, Button k, int now, float size) {
+        int i = k.id.charAt(k.id.length() - 1) - '0';
+        if (i == 0) {
+            stroke.setColor(look.line);
+            stroke.setStrokeWidth(2);
+            c.drawRoundRect(new RectF(k.box.left + 1, k.box.top + 1, k.box.left + 499, k.box.bottom - 1), 16, 16, stroke);
+        }
+        boolean on = i == now;
+        if (on || k == pressed) {
+            RectF r = new RectF(k.box.left + 2, k.box.top + 2, k.box.right - 2, k.box.bottom - 2);
+            fill.setColor(look.on);
+            c.drawRoundRect(r, 14, 14, fill);
+            stroke.setColor(look.accent);
+            stroke.setStrokeWidth(2);
+            if (on) c.drawRoundRect(r, 14, 14, stroke);
+        }
+        write(c, k.name, k.box.centerX(), k.box.centerY() + 9, size, WHITE, on ? bold : normal, 0);
+    }
+
+    // ---- 오토워머 ----
+
+    private void warm(Canvas c) {
+        String[] heads = {"운전석", "조수석", "핸들 열선"};
+        write(c, "바깥 온도", 726, 146, 22, DIM, normal, 0);
+        for (int i = 0; i < 3; i++) {
+            write(c, heads[i], 1070 + i * 314, 146, 22, DIM, normal, 0);
+            write(c, plan.at[i] + (i == 2 ? "° 위" : "° 아래"), 726, 206 + i * 82, 30, WHITE, bold, 0);
+        }
+        write(c, "켜지 않음", 1626, 369, 25, 0xFF6B7B81, normal, -1); // 더울 때 핸들은 고를 것이 없다
+        write(c, "오토워머", 552, 453, 25, GRAY, normal, -1);
+        write(c, "10분 뒤", 1228, 453, 25, GRAY, normal, -1);
+        for (Button k : warm) {
+            if (k.id.startsWith("at")) { key(c, k, false); sign(c, k); }
+            else if (k.id.startsWith("cell")) cell(c, k);
+            else option(c, k, k.id.startsWith("warm") ? plan.on ? 0 : 1 : plan.after, 24);
+        }
+        write(c, "시동을 켤 때 한 번 켭니다 · " + plan.at[1] + "~" + plan.at[2] + "°에서는 켜지 않습니다 · 직접 누르면 시동을 끌 때까지 그대로 둡니다", 552, 520, 22, DIM, normal, -1);
+    }
+
+    private void cell(Canvas c, Button k) {
+        int row = k.id.charAt(4) - '0', who = k.id.charAt(5) - '0', n = who == 2 ? plan.wheel[row] ? 1 : 0 : plan.seat[row][who];
+        boolean vent = row == 2;
+        key(c, k, n > 0 && plan.on);
+        float y = k.box.centerY();
+        picture.setAlpha(n > 0 ? 255 : 90);
+        icon(c, who == 2 ? "steering" : vent ? "seat_vent" : "seat", k.box.left + 22, y - 20, 40);
+        picture.setAlpha(255);
+        write(c, n == 0 ? "켜지 않음" : who == 2 ? "켜기" : (vent ? "통풍 " : "열선 ") + n + "단", k.box.left + 78, y + 9, 25, n > 0 ? WHITE : 0xFF6B7B81, n > 0 ? bold : normal, -1);
+        if (who == 2) return;
+        for (int i = 0; i < 3; i++) {
+            float l = k.box.left + 232 + i * 16;
+            fill.setColor(i >= n ? look.track : vent ? 0xFF6DB3F8 : Look.AMBER);
+            c.drawRoundRect(new RectF(l, y + 3 - i * 9, l + 10, y + 15), 3, 3, fill);
+        }
+    }
+
+    private boolean chooseWarm(String id) {
+        int n = id.charAt(id.length() - 1) - '0';
+        if (id.startsWith("at")) plan.move(id.charAt(2) - '0', id.endsWith("+") ? 1 : -1);
+        else if (id.startsWith("cell")) {
+            int row = id.charAt(4) - '0';
+            if (n == 2) plan.wheel[row] = !plan.wheel[row]; else plan.seat[row][n] = (plan.seat[row][n] + 3) % 4; // 3 → 2 → 1 → 켜지 않음
+        } else if (id.startsWith("warm")) plan.on = n == 0;
+        else if (id.startsWith("after")) plan.after = n;
+        else return false;
+        redraw(PANEL);
+        return true;
+    }
+
+    private void warmed(Canvas c) {
+        RectF r = new RectF(537, 41, 1215, 111);
+        fill.setColor(0xFF142022);
+        c.drawRoundRect(r, 18, 18, fill);
+        stroke.setColor(look.accent);
+        stroke.setStrokeWidth(2);
+        c.drawRoundRect(r, 18, 18, stroke);
+        icon(c, cooled ? "seat_vent" : "seat", 552, 56, 40);
+        float size = fit(warmed, 470, 25, 19, bold);
+        write(c, cut(warmed, 470, size, size, bold), 606, 85, size, WHITE, bold, -1);
+        key(c, warmOff, false);
+        write(c, warmOff.name, warmOff.box.centerX(), 85, 24, WHITE, normal, 0);
     }
 
     /** 처음 켰을 때 한 번 묻는다. */
@@ -723,6 +837,8 @@ final class Dash extends View {
 
     /** 꾸미기 안에서 끝나는 것. 나머지(저장·취소·처음으로·내 사진)는 MainActivity가 한다. */
     private boolean choose(String id) {
+        if (id.startsWith("tab")) { warming = id.equals("tab1"); redraw(PANEL); return true; }
+        if (warming) return chooseWarm(id);
         int n = id.charAt(id.length() - 1) - '0';
         if (id.startsWith("swatch")) { look.hue = Look.SWATCHES[n][0]; look.vivid = Look.SWATCHES[n][1]; }
         else if (id.startsWith("mine")) {
@@ -760,7 +876,7 @@ final class Dash extends View {
                 Button b = pressed;
                 press(null);
                 if (b == null || held || range(b.id) != null) return true;
-                if (!editing || !panel.contains(b) || !choose(b.id)) listener.tap(b.id);
+                if (!editing || !panel.contains(b) && !warm.contains(b) || !choose(b.id)) listener.tap(b.id);
                 return true;
             default:
                 press(null);
@@ -769,7 +885,11 @@ final class Dash extends View {
     }
 
     private Button find(float x, float y) {
-        if (editing) for (Button b : panel) if (b.box.contains(x, y)) return b;
+        if (editing) {
+            for (Button b : panel) if ((!warming || common(b)) && b.box.contains(x, y)) return b;
+            if (warming) for (Button b : warm) if (b.box.contains(x, y)) return b;
+        }
+        if (!editing && !asking && !warmed.isEmpty() && x >= 536 && x < 1216 && y >= 40 && y < 112) return warmOff.box.contains(x, y) ? warmOff : null;
         if (!editing && asking) for (Button b : ask) if (b.box.contains(x, y)) return b;
         if ((editing || asking) && PANEL.contains(x, y)) return null;
         if (!seat.isEmpty() && STRIP.contains(x, y)) { for (Button b : seats) if (b.box.contains(x, y)) return b; return null; }
@@ -804,6 +924,7 @@ final class Dash extends View {
     void edit(boolean on) {
         press(null);
         editing = on;
+        warming = false;
         invalidate();
     }
 
