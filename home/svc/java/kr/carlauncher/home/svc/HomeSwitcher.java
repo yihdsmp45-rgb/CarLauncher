@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 17;
+    private static final int EXPECTED_APP_VERSION_CODE = 18;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -156,6 +156,7 @@ public final class HomeSwitcher {
     /** 오토워머가 차를 보고 시키는 길. */
     private final Warmer warmer = new Warmer(new Warmer.CarLink() {
         @Override public Boolean ready() { return directCar.ready(); }
+        @Override public Boolean passengerBelt() { return directCar.passengerBelt(); }
         @Override public void wake() {
             synchronized (vehiclePollLock) {
                 lastVehicleDemandMs = SystemClock.elapsedRealtime();

@@ -55,7 +55,9 @@ public final class MainActivity extends Activity implements Dash.Listener {
         prefs = getSharedPreferences("look", MODE_PRIVATE);
         BtAvrcp.init(this);
         dash = new Dash(this, Look.load(prefs), new Car(TelemetryModel.Snapshot.EMPTY, false), this);
-        WarmPlan plan = WarmPlan.parse(prefs.getString("warmer", ""));
+        String kept = prefs.getString("warmer", "");
+        WarmPlan plan = WarmPlan.parse(kept);
+        if (plan != null && !plan.toString().equals(kept)) prefs.edit().putString("warmer", plan.toString()).apply(); // 옛 형식
         if (plan != null) dash.plan = plan; else planTries = 0; // 고른 적이 없으면 서비스도 꺼진 채다
         FrameLayout all = new FrameLayout(this);
         all.addView(dash);

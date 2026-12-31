@@ -8,8 +8,8 @@ public final class WarmPlan {
     public boolean on;
     /** 바깥 온도 기준. at[0] 아래, at[1] 아래, at[2] 위. 늘 at[0] < at[1] < at[2]. */
     public final int[] at = {0, 10, 26};
-    /** 줄마다 운전석·조수석 단수(0은 켜지 않음). 더움 줄은 통풍, 나머지는 열선. */
-    public final int[][] seat = {{3, 0}, {2, 0}, {2, 0}};
+    /** 줄마다 운전석·조수석 단수(0은 켜지 않음). 조수석은 벨트를 맬 때 켠다. 더움 줄은 통풍, 나머지는 열선. */
+    public final int[][] seat = {{3, 3}, {2, 2}, {2, 2}};
     /** 추움·쌀쌀함 줄의 핸들 열선. */
     public final boolean[] wheel = {true, true};
     public int after = LOW;
@@ -27,13 +27,13 @@ public final class WarmPlan {
 
     @Override public String toString() {
         return (on ? 1 : 0) + "," + at[0] + "," + at[1] + "," + at[2] + "," + seat[0][0] + "," + seat[0][1] + "," + seat[1][0] + "," + seat[1][1]
-                + "," + seat[2][0] + "," + seat[2][1] + "," + (wheel[0] ? 1 : 0) + "," + (wheel[1] ? 1 : 0) + "," + after;
+                + "," + seat[2][0] + "," + seat[2][1] + "," + (wheel[0] ? 1 : 0) + "," + (wheel[1] ? 1 : 0) + "," + after + ",2"; // 끝의 2는 형식 번호
     }
 
     /** 깨졌거나 범위를 벗어나면 null. */
     public static WarmPlan parse(String text) {
         String[] s = text == null ? new String[0] : text.trim().split(",", -1);
-        if (s.length != 13) return null;
+        if (s.length != 13 && (s.length != 14 || !s[13].equals("2"))) return null;
         int[] v = new int[13];
         try { for (int i = 0; i < 13; i++) v[i] = Integer.parseInt(s[i]); } catch (NumberFormatException e) { return null; }
         if (v[1] < -20 || v[1] >= v[2] || v[2] >= v[3] || v[3] > 40 || v[12] < 0 || v[12] > 3) return null;
@@ -42,6 +42,8 @@ public final class WarmPlan {
         p.on = v[0] == 1;
         System.arraycopy(v, 1, p.at, 0, 3);
         for (int i = 0; i < 6; i++) p.seat[i / 2][i % 2] = v[4 + i];
+        // 1.16에서는 벨트를 몰라 조수석이 처음부터 '켜지 않음'이었다. 고른 적이 없으면 운전석과 같게 시작한다
+        if (s.length == 13 && v[5] + v[7] + v[9] == 0) for (int[] r : p.seat) r[1] = r[0];
         p.wheel[0] = v[10] == 1;
         p.wheel[1] = v[11] == 1;
         p.after = v[12];

@@ -22,6 +22,7 @@ final class DirectCarServiceBridge {
     void flushDriveFuel() { }
     void pollTires(long now) { }
     Boolean ready() { String v = read().get("hev.ready"); return v == null ? null : v.equals("1"); }
+    Boolean passengerBelt() { String v = read().get("belt.passenger"); return v == null ? null : v.equals("1"); }
     void pollDriveFuelBackground() { }
     String describe(Map<String, String> now) { return "시험 " + now + "\n"; }
     void pollFast(Map<String, String> out) { out.putAll(read()); }

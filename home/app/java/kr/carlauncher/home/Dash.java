@@ -711,7 +711,7 @@ final class Dash extends View {
             else if (k.id.startsWith("cell")) cell(c, k);
             else option(c, k, k.id.startsWith("warm") ? plan.on ? 0 : 1 : plan.after, 24);
         }
-        write(c, "시동을 켤 때 한 번 켭니다 · " + plan.at[1] + "~" + plan.at[2] + "°에서는 켜지 않습니다 · 직접 누르면 시동을 끌 때까지 그대로 둡니다", 552, 520, 22, DIM, normal, -1);
+        write(c, "시동을 켤 때, 조수석은 벨트를 맬 때 한 번 켭니다 · " + plan.at[1] + "~" + plan.at[2] + "°에서는 켜지 않습니다 · 직접 누른 것은 그대로 둡니다", 552, 520, 22, DIM, normal, -1);
     }
 
     private void cell(Canvas c, Button k) {

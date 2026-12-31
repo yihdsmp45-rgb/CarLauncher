@@ -14,6 +14,8 @@ import java.util.Properties;
  * TERM_AVG_FCI_INDEX changing each time a segment closes. Distance comes from integrating
  * the car speed; when a segment closes, its distance and fuel (distance / km-per-L) are added
  * to the drive totals. A drive ends after 3 minutes with the car off, like the cluster.
+ * Between segments the open one is estimated: its distance so far, and fuel from engine-on time
+ * at this drive's fuel per engine second (12-31 car log: error just before a close 9.8% -> 1.5%).
  * Restored from the build made in Antigravity (2026-12-02); state survives service restarts.
  */
 final class DriveFuelTracker {
@@ -32,7 +34,8 @@ final class DriveFuelTracker {
     /** 마지막으로 본 주행거리와, 마지막 구간이 끝났을 때의 주행거리. 화면이 켜지기 전에 달린 거리도 이것으로 안다. */
     private double odo = -1, closeOdo = -1;
     private boolean knowsReady, ready;
-    private long lastHevMs, engineMs;
+    /** 지금 구간에 엔진이 돈 시간과, 합계에 든 구간들에서 돈 시간. 구간 사이의 연료를 이것으로 어림한다. */
+    private long lastHevMs, engineMs, totalEngineMs;
     /** 구간마다 읽은 값. 점검 기록에 적어 계기판과 견준다. */
     private final java.util.LinkedList<String> log = new java.util.LinkedList<String>();
     private int segmentCount;
@@ -111,7 +114,7 @@ final class DriveFuelTracker {
     }
 
     synchronized String log() {
-        StringBuilder s = new StringBuilder(String.format(Locale.US, "합계 %.2fkm %.3fL, 지금 구간 %.2fkm, 주행거리 %.1f(구간 시작 %.1f)\n", totalDistKm, totalFuelL, segDistKm, odo, closeOdo));
+        StringBuilder s = new StringBuilder(String.format(Locale.US, "보인 값 " + getDriveFuelFormatted() + ", 합계 %.2fkm %.3fL, 지금 구간 %.2fkm, 주행거리 %.1f(구간 시작 %.1f)\n", totalDistKm, totalFuelL, segDistKm, odo, closeOdo));
         for (String l : log) s.append(l).append('\n');
         return s.toString();
     }
@@ -130,11 +133,14 @@ final class DriveFuelTracker {
         if (odoKm >= 0 && odoKm <= 10) segDistKm = odoKm; // 주행거리는 0.1km 단위지만 이어 더하면 오차가 쌓이지 않는다
         log.add(String.format(Locale.US, "%tT 번호 %d 연비 %d 속도로 %.2fkm 주행거리로 %.1fkm 엔진 %d초", wallMs, slot, termFci, speedKm, odoKm, engineMs / 1000));
         if (log.size() > 60) log.removeFirst();
+        long engine = engineMs;
         engineMs = 0;
-        if (termFci > 0 && termFci < 999 && segDistKm >= MIN_SEG_DIST_KM) {
+        // 999는 끝까지 찬 값: 거의 전기로만 달린 구간이라 거리만 는다
+        if (termFci > 0 && termFci <= 999 && segDistKm >= MIN_SEG_DIST_KM) {
             double kmPerL = termFci / 10.0;
             totalDistKm += segDistKm;
             totalFuelL += segDistKm / kmPerL;
+            totalEngineMs += engine;
             segmentCount++;
         }
         segDistKm = 0;
@@ -148,7 +154,14 @@ final class DriveFuelTracker {
 
     synchronized String getDriveFuelFormatted() {
         if (totalDistKm < MIN_SEG_DIST_KM || totalFuelL <= 0) return "--";
-        double v = Math.min(totalDistKm / totalFuelL, 99.9);
+        double km = totalDistKm, l = totalFuelL;
+        if (totalEngineMs > 0) {
+            double seg = segDistKm, byOdo = odo - closeOdo;
+            if (closeOdo >= 0 && byOdo >= 0 && byOdo <= 10) seg = Math.max(byOdo, Math.min(seg, byOdo + 0.1)); // 주행거리는 0.1km씩 는다
+            km += seg;
+            l += totalFuelL * engineMs / totalEngineMs;
+        }
+        double v = Math.min(km / l, 99.9);
         return String.format(Locale.US, "%.1f", v);
     }
 
@@ -162,7 +175,7 @@ final class DriveFuelTracker {
         segDistKm = 0;
         if (odo >= 0) closeOdo = odo;
         log.clear();
-        engineMs = 0;
+        engineMs = totalEngineMs = 0;
         segmentCount = 0;
         hasBaselineSlot = false;
         lastSlot = -1;
@@ -180,6 +193,8 @@ final class DriveFuelTracker {
             odo = parseDouble(p.getProperty("odo"), -1);
             closeOdo = parseDouble(p.getProperty("closeOdo"), -1);
             knowsReady = "1".equals(p.getProperty("knowsReady"));
+            engineMs = Math.max(0, parseLong(p.getProperty("engineMs"), 0));
+            totalEngineMs = Math.max(0, parseLong(p.getProperty("totalEngineMs"), 0));
             segmentCount = (int) parseLong(p.getProperty("segmentCount"), 0);
             lastActiveWallMs = parseLong(p.getProperty("lastActiveWallMs"), 0);
         } catch (IOException e) {
@@ -209,6 +224,8 @@ final class DriveFuelTracker {
         p.setProperty("odo", String.format(Locale.US, "%.1f", odo));
         p.setProperty("closeOdo", String.format(Locale.US, "%.1f", closeOdo));
         p.setProperty("knowsReady", knowsReady ? "1" : "0");
+        p.setProperty("engineMs", Long.toString(engineMs));
+        p.setProperty("totalEngineMs", Long.toString(totalEngineMs));
         p.setProperty("segmentCount", Integer.toString(segmentCount));
         p.setProperty("lastActiveWallMs", Long.toString(lastActiveWallMs));
         FileOutputStream out = null;

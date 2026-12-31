@@ -31,6 +31,15 @@ final class CanLog {
         return psi;
     }
 
+    /** 조수석 벨트. 신호가 없으면 null. 스포티지 NQ5는 0x001의 5번째 값에서 5~6번째 비트가 1이면 맨 것(12-31 실차). */
+    static Boolean passengerBelt() {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        listen(300, all);
+        byte[] d = all.toByteArray();
+        int[] at = scan(d, new int[1]).get(0x001);
+        return at == null ? null : (d[at[1] + 4] >> 4 & 3) == 1;
+    }
+
     /** 점검 기록용: 순정 서비스가 모아 둔 신호(번호 2 + 값 8의 되풀이)에서 공기압 0x3A1. */
     static String service(byte[] d) {
         if (d == null) return "없음";

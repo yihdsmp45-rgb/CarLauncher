@@ -192,6 +192,9 @@ final class DirectCarServiceBridge {
         return r == null || r < 0 || r > 1 ? null : r == 1;
     }
 
+    /** 조수석 벨트를 맸는지. 0.3초쯤 걸린다. 모르는 차면 null. */
+    Boolean passengerBelt() { return CanLog.passengerBelt(); }
+
     private volatile int[] psi = {-1, -1, -1, -1};
     private long lastTiresMs = -60_000L;
 
