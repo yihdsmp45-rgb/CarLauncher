@@ -323,10 +323,55 @@ final class DirectCarServiceBridge {
             s.append("없음\n");
         }
         findNames(s);
+        s.append("\n[하이브리드 상태] 번호: 본 횟수, 마지막 속도와 엔진 회전\n").append(modeLog());
+        s.append("\n[열림 기록] 문 앞왼·앞오·뒤왼·뒤오, 트렁크, 보닛, 창문 앞왼·앞오·뒤왼·뒤오, 선루프\n").append(openLog());
+        byte[] once = callBytes(SVC_HSCAN, IFACE_HSCAN, "getOneTimeServiceData");
+        s.append("\n[공기압 견주기]\n지금 방식 ").append(java.util.Arrays.toString(psi)).append("\n순정 서비스 ").append(CanLog.service(once)).append('\n');
         s.append("\n[라디오]\n").append(RadioNames.find());
         s.append("\n[차량 신호]\n").append(CanLog.record(6000));
         return s.toString();
     }
+
+    private final String[] modes = new String[12];
+    private final int[] modeCount = new int[12];
+    private final java.util.ArrayDeque<String> opens = new java.util.ArrayDeque<String>();
+    private String lastOpen = "";
+
+    /** 점검 기록용: 상태 번호의 뜻이 화면의 그림과 맞는지 달린 뒤에 견준다. */
+    private void noteMode(int mode, Float rpm) {
+        if (mode < 0 || mode >= modes.length) return;
+        Float spd = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getCarSpeed", (byte) 0, true);
+        synchronized (modes) { modeCount[mode]++; modes[mode] = spd + " km/h, " + rpm + " rpm"; }
+    }
+
+    private String modeLog() {
+        StringBuilder s = new StringBuilder();
+        synchronized (modes) { for (int i = 0; i < modes.length; i++) if (modeCount[i] > 0) s.append(i).append(": ").append(modeCount[i]).append("번, ").append(modes[i]).append('\n'); }
+        return s.toString();
+    }
+
+    private static final String[] OPENS = {"door.fl", "door.fr", "door.rl", "door.rr", "trunk.open", "hood.open", "window.fl", "window.fr", "window.rl", "window.rr", "sunroof.open"};
+
+    /** 점검 기록용: 문이나 창문이 바뀔 때마다 적는다. 마지막 40번. */
+    private void noteOpen(Map<String, String> v) {
+        StringBuilder s = new StringBuilder();
+        for (String k : OPENS) { String x = v.get(k); s.append(x == null ? "?" : x); }
+        synchronized (opens) {
+            if (s.toString().equals(lastOpen)) return;
+            lastOpen = s.toString();
+            if (opens.size() >= 40) opens.removeFirst();
+            opens.addLast(new java.text.SimpleDateFormat("HH:mm:ss ", Locale.US).format(new java.util.Date()) + lastOpen);
+        }
+    }
+
+    private String openLog() {
+        StringBuilder s = new StringBuilder();
+        synchronized (opens) { for (String o : opens) s.append(o).append('\n'); }
+        return s.toString();
+    }
+
+    /** 화면에 쓰지 않는 값까지 읽을지. 점검 기록을 쓸 때만 잠깐 켠다. */
+    volatile boolean everything;
 
     void pollFast(Map<String, String> out) {
         // HSCAN: Speed, Moving, Steering Angle (navi_getSasAngleVal), Accel & Brake
@@ -339,25 +384,27 @@ final class DirectCarServiceBridge {
         if (moving != null && (moving == 0 || moving == 1)) {
             out.put("moving", moving == 1 ? "1" : "0");
         }
-        Float sasRaw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "navi_getSasAngleVal", true);
-        if (sasRaw != null && !Float.isNaN(sasRaw) && sasRaw >= 0f && sasRaw <= 65535f
-                && Math.abs(sasRaw - Math.round(sasRaw)) <= 0.05f) {
-            int raw16 = Math.round(sasRaw);
-            float deg = (raw16 < 0x8000 ? raw16 : raw16 - 0x10000) / 10.0f;
-            out.put("steering.angle", formatCompactFloat(deg));
-        } else {
-            Float sasDeg = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getSasAngleVal", true);
-            if (sasDeg != null && !Float.isNaN(sasDeg) && Math.abs(sasDeg) <= 1080f) {
-                out.put("steering.angle", formatCompactFloat(sasDeg));
+        if (everything) {
+            Float sasRaw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "navi_getSasAngleVal", true);
+            if (sasRaw != null && !Float.isNaN(sasRaw) && sasRaw >= 0f && sasRaw <= 65535f
+                    && Math.abs(sasRaw - Math.round(sasRaw)) <= 0.05f) {
+                int raw16 = Math.round(sasRaw);
+                float deg = (raw16 < 0x8000 ? raw16 : raw16 - 0x10000) / 10.0f;
+                out.put("steering.angle", formatCompactFloat(deg));
+            } else {
+                Float sasDeg = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getSasAngleVal", true);
+                if (sasDeg != null && !Float.isNaN(sasDeg) && Math.abs(sasDeg) <= 1080f) {
+                    out.put("steering.angle", formatCompactFloat(sasDeg));
+                }
             }
-        }
-        Float accel = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getAccelPdlVal", true);
-        if (accel != null && !Float.isNaN(accel) && accel >= 0f && accel <= 1000f) {
-            out.put("pedal.accel", formatCompactFloat(accel));
-        }
-        Float brake = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getCylPrsrVal", true);
-        if (brake != null && !Float.isNaN(brake) && brake >= 0f && brake <= 10000f) {
-            out.put("brake.pressure", formatCompactFloat(brake));
+            Float accel = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getAccelPdlVal", true);
+            if (accel != null && !Float.isNaN(accel) && accel >= 0f && accel <= 1000f) {
+                out.put("pedal.accel", formatCompactFloat(accel));
+            }
+            Float brake = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getCylPrsrVal", true);
+            if (brake != null && !Float.isNaN(brake) && brake >= 0f && brake <= 10000f) {
+                out.put("brake.pressure", formatCompactFloat(brake));
+            }
         }
         // Engine RPM: only while the home screen's center gauge shows RPM (files/rpm.want is fresh)
         if (rpmWanted()) {
@@ -384,23 +431,25 @@ final class DirectCarServiceBridge {
         }
 
         // Audio: Volume & Mute
-        Integer curStream = callIntNoArg(SVC_AUDIO, IFACE_AUDIO, "getCurStreamType", false);
-        int vol = -1;
-        int usedStream = -1;
-        int[] tryStreams = (curStream != null && curStream >= 0)
-                ? new int[] { curStream, 3, 14 }
-                : new int[] { 3, 14 };
-        for (int s : tryStreams) {
-            Integer v = callVolumeGet(s);
-            if (v != null && v >= 0 && v <= MAX_AUDIO_LEVEL) {
-                vol = v;
-                usedStream = s;
-                break;
+        if (everything) {
+            Integer curStream = callIntNoArg(SVC_AUDIO, IFACE_AUDIO, "getCurStreamType", false);
+            int vol = -1;
+            int usedStream = -1;
+            int[] tryStreams = (curStream != null && curStream >= 0)
+                    ? new int[] { curStream, 3, 14 }
+                    : new int[] { 3, 14 };
+            for (int s : tryStreams) {
+                Integer v = callVolumeGet(s);
+                if (v != null && v >= 0 && v <= MAX_AUDIO_LEVEL) {
+                    vol = v;
+                    usedStream = s;
+                    break;
+                }
             }
-        }
-        if (vol >= 0) {
-            lastAudioStream = usedStream;
-            out.put("audio.volume", String.valueOf(vol));
+            if (vol >= 0) {
+                lastAudioStream = usedStream;
+                out.put("audio.volume", String.valueOf(vol));
+            }
         }
         Integer muted = callIntNoArg(SVC_AUDIO, IFACE_AUDIO, "getUserMuteState", false);
         if (muted != null) {
@@ -415,70 +464,71 @@ final class DirectCarServiceBridge {
         for (int i = 0; i < 4; i++) out.put("tire." + new String[] {"fl", "fr", "rl", "rr"}[i], String.valueOf(p[i]));
 
         // HSCAN: EV Range, SoC, Odometer, Charging, Tyres, Consumption
-        Integer rangeKm = callIntArgByte(SVC_HSCAN, IFACE_HSCAN, "ableDriveDistance", (byte) 0, true);
-        if (rangeKm != null && rangeKm >= 0 && rangeKm < 2500) {
-            out.put("hv.range", String.valueOf(rangeKm));
-        }
-        Float soc = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "remainBatteryPercentage", true);
-        if (soc != null && !Float.isNaN(soc) && soc >= 0f && soc <= 100f) {
-            out.put("hv.soc", formatCompactFloat(soc));
-        }
-        Float odo = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getOdometer", (byte) 0, true);
-        if (odo != null && !Float.isNaN(odo) && odo > 0f) {
-            out.put("odometer", formatCompactFloat(odo));
-        }
-        Integer aux = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBatSoc", true);
-        if (aux != null && aux > 0 && aux <= 100) {
-            out.put("battery12v.soc", String.valueOf(aux));
-        }
-        // 12V status for the battery badge: sensor fault first, then a low charge
-        Integer batErr = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBATSNSRError", true);
-        Integer batInv = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBATSNSRInvalid", true);
-        if (aux != null && aux > 0 && aux <= 100) {
-            String st;
-            if (batErr != null && batErr.intValue() != 0) st = "\uc810\uac80";
-            else if (batInv != null && batInv.intValue() != 0) st = "\ud655\uc778\ubd88\uac00";
-            else if (aux < 60) st = "\ub0ae\uc74c";
-            else st = "\uc815\uc0c1";
-            out.put("battery12v.status", st);
-        }
-        Integer chg = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getChargingStatus", true);
-        if (chg != null && chg >= 0) {
-            out.put("charging", String.valueOf(chg));
-        }
-        Integer chgMin = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRemainChargingTime", true);
-        if (chgMin != null && chgMin >= 0 && chgMin < 10000) {
-            out.put("charging.remain_min", String.valueOf(chgMin));
-        }
-        putByteFlag(out, "tyre.fl_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFrontLeftTirePressureStatus", true));
-        putByteFlag(out, "tyre.fr_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFrontRightTirePressureStatus", true));
-        putByteFlag(out, "tyre.rl_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRearLeftTirePressureStatus", true));
-        putByteFlag(out, "tyre.rr_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRearRightTirePressureStatus", true));
+        if (everything) {
+            Integer rangeKm = callIntArgByte(SVC_HSCAN, IFACE_HSCAN, "ableDriveDistance", (byte) 0, true);
+            if (rangeKm != null && rangeKm >= 0 && rangeKm < 2500) {
+                out.put("hv.range", String.valueOf(rangeKm));
+            }
+            Float soc = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "remainBatteryPercentage", true);
+            if (soc != null && !Float.isNaN(soc) && soc >= 0f && soc <= 100f) {
+                out.put("hv.soc", formatCompactFloat(soc));
+            }
+            Float odo = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getOdometer", (byte) 0, true);
+            if (odo != null && !Float.isNaN(odo) && odo > 0f) {
+                out.put("odometer", formatCompactFloat(odo));
+            }
+            Integer aux = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBatSoc", true);
+            if (aux != null && aux > 0 && aux <= 100) {
+                out.put("battery12v.soc", String.valueOf(aux));
+            }
+            // 12V status for the battery badge: sensor fault first, then a low charge
+            Integer batErr = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBATSNSRError", true);
+            Integer batInv = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getBATSNSRInvalid", true);
+            if (aux != null && aux > 0 && aux <= 100) {
+                String st;
+                if (batErr != null && batErr.intValue() != 0) st = "\uc810\uac80";
+                else if (batInv != null && batInv.intValue() != 0) st = "\ud655\uc778\ubd88\uac00";
+                else if (aux < 60) st = "\ub0ae\uc74c";
+                else st = "\uc815\uc0c1";
+                out.put("battery12v.status", st);
+            }
+            Integer chg = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getChargingStatus", true);
+            if (chg != null && chg >= 0) {
+                out.put("charging", String.valueOf(chg));
+            }
+            Integer chgMin = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRemainChargingTime", true);
+            if (chgMin != null && chgMin >= 0 && chgMin < 10000) {
+                out.put("charging.remain_min", String.valueOf(chgMin));
+            }
+            putByteFlag(out, "tyre.fl_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFrontLeftTirePressureStatus", true));
+            putByteFlag(out, "tyre.fr_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFrontRightTirePressureStatus", true));
+            putByteFlag(out, "tyre.rl_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRearLeftTirePressureStatus", true));
+            putByteFlag(out, "tyre.rr_status", callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getRearRightTirePressureStatus", true));
 
-        Float drvKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "driveLineEleConsum", true);
-        if (drvKw != null && !Float.isNaN(drvKw) && drvKw >= -300f && drvKw <= 600f) {
-            out.put("energy.drivetrain_kw", formatCompactFloat(drvKw));
-        }
-        Float acKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "airConEleConsum", true);
-        if (acKw != null && !Float.isNaN(acKw) && acKw >= 0f && acKw <= 50000f) {
-            out.put("energy.climate_kw", acKw > 100f ? String.format(Locale.US, "%.2f", acKw / 1000f) : formatCompactFloat(acKw));
-        }
-        Float elecW = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "electricConsum", true);
-        if (elecW != null && !Float.isNaN(elecW) && elecW >= 0f && elecW <= 50000f) {
-            out.put("energy.electronics_w", String.valueOf(Math.round(elecW)));
-        }
-        Float heatKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "heaterEleConsum", true);
-        if (heatKw != null && !Float.isNaN(heatKw) && heatKw >= 0f && heatKw <= 50000f) {
-            float normHeatKw = heatKw > 100f ? (heatKw / 1000f) : heatKw;
-            lastHeaterKw = normHeatKw;
-            out.put("energy.care_kw", heatKw > 100f ? String.format(Locale.US, "%.2f", normHeatKw) : formatCompactFloat(heatKw));
-        }
+            Float drvKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "driveLineEleConsum", true);
+            if (drvKw != null && !Float.isNaN(drvKw) && drvKw >= -300f && drvKw <= 600f) {
+                out.put("energy.drivetrain_kw", formatCompactFloat(drvKw));
+            }
+            Float acKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "airConEleConsum", true);
+            if (acKw != null && !Float.isNaN(acKw) && acKw >= 0f && acKw <= 50000f) {
+                out.put("energy.climate_kw", acKw > 100f ? String.format(Locale.US, "%.2f", acKw / 1000f) : formatCompactFloat(acKw));
+            }
+            Float elecW = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "electricConsum", true);
+            if (elecW != null && !Float.isNaN(elecW) && elecW >= 0f && elecW <= 50000f) {
+                out.put("energy.electronics_w", String.valueOf(Math.round(elecW)));
+            }
+            Float heatKw = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "heaterEleConsum", true);
+            if (heatKw != null && !Float.isNaN(heatKw) && heatKw >= 0f && heatKw <= 50000f) {
+                float normHeatKw = heatKw > 100f ? (heatKw / 1000f) : heatKw;
+                lastHeaterKw = normHeatKw;
+                out.put("energy.care_kw", heatKw > 100f ? String.format(Locale.US, "%.2f", normHeatKw) : formatCompactFloat(heatKw));
+            }
 
-        Integer guide = callIntNoArg(SVC_PGS, IFACE_PGS, "getRvmGuideLineState", false);
-        if (guide != null && (guide == 1 || guide == 2)) {
-            out.put("guide_lines", guide == 2 ? "1" : "0");
+            Integer guide = callIntNoArg(SVC_PGS, IFACE_PGS, "getRvmGuideLineState", false);
+            if (guide != null && (guide == 1 || guide == 2)) {
+                out.put("guide_lines", guide == 2 ? "1" : "0");
+            }
         }
-
         // Fuel (read only): level %, distance to empty, low-fuel warning, average economy.
         // getFuelDispLvl() is not used: it returns cluster bars (13 at 66 %), not a percentage.
         Integer fuelPct = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFuelLevel", true);
@@ -588,11 +638,15 @@ final class DirectCarServiceBridge {
             }
         }
 
-        putDatcBool(out, "climate.air_clean", callDatcStatus(7), 1);
+        if (everything) {
+            putDatcBool(out, "climate.air_clean", callDatcStatus(7), 1);
+        }
         Float fAc = callDatcStatus(9);
         putDatcBool(out, "climate.ac", fAc, 1);
-        putDatcBool(out, "climate.front_defrost", callDatcStatus(10), 1);
-        putDatcBool(out, "climate.recirc", callDatcStatus(11), 1);
+        if (everything) {
+            putDatcBool(out, "climate.front_defrost", callDatcStatus(10), 1);
+            putDatcBool(out, "climate.recirc", callDatcStatus(11), 1);
+        }
         Float fSync = callDatcStatus(22);
         boolean synced = false;
         if (fSync != null && !Float.isNaN(fSync) && fSync >= 0f) {
@@ -600,47 +654,48 @@ final class DirectCarServiceBridge {
             out.put("climate.sync", synced ? "1" : "0");
         }
 
-        // Cabin Heat status: query DATC status/info first, then fall back to lastKnownHeatState or PTC draw.
-        Float fHeat = callDatcStatus(48);
-        Integer heatInfo = (fHeat != null && !Float.isNaN(fHeat) && (Math.round(fHeat) == 0 || Math.round(fHeat) == 1))
-                ? Integer.valueOf(Math.round(fHeat))
-                : callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 24, false);
-        if (heatInfo != null && (heatInfo == 0 || heatInfo == 1)) {
-            lastKnownHeatState = heatInfo.intValue();
-            out.put("climate.heat", heatInfo == 1 ? "1" : "0");
-        } else if (lastKnownHeatState >= 0) {
-            out.put("climate.heat", (isOn && lastKnownHeatState == 1) ? "1" : "0");
-        } else {
-            out.put("climate.heat", (isOn && lastHeaterKw > 0.25f) ? "1" : "0");
-        }
+        if (everything) {
+            // Cabin Heat status: query DATC status/info first, then fall back to lastKnownHeatState or PTC draw.
+            Float fHeat = callDatcStatus(48);
+            Integer heatInfo = (fHeat != null && !Float.isNaN(fHeat) && (Math.round(fHeat) == 0 || Math.round(fHeat) == 1))
+                    ? Integer.valueOf(Math.round(fHeat))
+                    : callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 24, false);
+            if (heatInfo != null && (heatInfo == 0 || heatInfo == 1)) {
+                lastKnownHeatState = heatInfo.intValue();
+                out.put("climate.heat", heatInfo == 1 ? "1" : "0");
+            } else if (lastKnownHeatState >= 0) {
+                out.put("climate.heat", (isOn && lastKnownHeatState == 1) ? "1" : "0");
+            } else {
+                out.put("climate.heat", (isOn && lastHeaterKw > 0.25f) ? "1" : "0");
+            }
 
-        // Advanced DATC states via getClimateInfo(int) & getVRClimateStatus(int)
-        Integer smartVent = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 26, false);
-        if (smartVent != null && (smartVent == 0 || smartVent == 1)) {
-            out.put("climate.smart_vent", smartVent == 1 ? "1" : "0");
-        }
-        Integer autoDefog = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 25, false);
-        if (autoDefog != null && (autoDefog == 0 || autoDefog == 1)) {
-            out.put("climate.auto_defog", autoDefog == 1 ? "1" : "0");
-        }
-        Integer afterBlow = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 23, false);
-        if (afterBlow != null && (afterBlow == 0 || afterBlow == 1)) {
-            out.put("climate.after_blow", afterBlow == 1 ? "1" : "0");
-        }
-        Integer rearLock = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 27, false);
-        if (rearLock != null && (rearLock == 0 || rearLock == 1)) {
-            out.put("climate.rear_lock", rearLock == 1 ? "1" : "0");
-        }
+            // Advanced DATC states via getClimateInfo(int) & getVRClimateStatus(int)
+            Integer smartVent = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 26, false);
+            if (smartVent != null && (smartVent == 0 || smartVent == 1)) {
+                out.put("climate.smart_vent", smartVent == 1 ? "1" : "0");
+            }
+            Integer autoDefog = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 25, false);
+            if (autoDefog != null && (autoDefog == 0 || autoDefog == 1)) {
+                out.put("climate.auto_defog", autoDefog == 1 ? "1" : "0");
+            }
+            Integer afterBlow = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 23, false);
+            if (afterBlow != null && (afterBlow == 0 || afterBlow == 1)) {
+                out.put("climate.after_blow", afterBlow == 1 ? "1" : "0");
+            }
+            Integer rearLock = callIntArgInt(SVC_DATC, IFACE_DATC, "getClimateInfo", 27, false);
+            if (rearLock != null && (rearLock == 0 || rearLock == 1)) {
+                out.put("climate.rear_lock", rearLock == 1 ? "1" : "0");
+            }
 
-        // getVRClimateStatus(43) returns getRearOffDisp() (1 = Rear OFF, 0 = Rear ON).
-        Float fRearOff = callDatcStatus(43);
-        if (fRearOff != null && !Float.isNaN(fRearOff)) {
-            int rOff = Math.round(fRearOff);
-            if (rOff == 0 || rOff == 1) {
-                out.put("climate.rear_on", rOff == 0 ? "1" : "0");
+            // getVRClimateStatus(43) returns getRearOffDisp() (1 = Rear OFF, 0 = Rear ON).
+            Float fRearOff = callDatcStatus(43);
+            if (fRearOff != null && !Float.isNaN(fRearOff)) {
+                int rOff = Math.round(fRearOff);
+                if (rOff == 0 || rOff == 1) {
+                    out.put("climate.rear_on", rOff == 0 ? "1" : "0");
+                }
             }
         }
-
         // DatcBlowerLevel: 0=OFF, 1=LEVEL_0, 2..9=Fan 1..8, 10=LEVEL_AUTO, 15=INVALID.
         Float fFan = callDatcStatus(5);
         if (fFan != null && !Float.isNaN(fFan) && fFan >= 0f) {
@@ -656,11 +711,12 @@ final class DirectCarServiceBridge {
             }
         }
 
-        Float fMode = callDatcStatus(6);
-        if (fMode != null && !Float.isNaN(fMode) && fMode >= 0f) {
-            out.put("climate.vent_mode", String.valueOf(Math.round(fMode)));
+        if (everything) {
+            Float fMode = callDatcStatus(6);
+            if (fMode != null && !Float.isNaN(fMode) && fMode >= 0f) {
+                out.put("climate.vent_mode", String.valueOf(Math.round(fMode)));
+            }
         }
-
         Float fDrv = callDatcStatus(2);
         String driverStr = null;
         if (fDrv != null && !Float.isNaN(fDrv) && fDrv >= 10f && fDrv <= 95f) {
@@ -736,20 +792,21 @@ final class DirectCarServiceBridge {
             out.put("seat_vent.passenger", String.valueOf(normalizeVentValue(bcmSeatVentAst)));
         }
 
-        Integer rlOpt = callIntNoArg(SVC_BCM, IFACE_BCM, "getRLSeatHeatOption", false);
-        Integer rlSeat = callIntNoArg(SVC_BCM, IFACE_BCM, "getRLSeatHeatState", false);
-        decodeSeatState(out, "rear_left", rlSeat, false, rlOpt != null && rlOpt == 1);
-        if ((rlSeat == null || rlSeat < 0) && bcmSeatHeatRl >= 0) {
-            out.put("seat_heat.rear_left", String.valueOf(normalizeLegacyHeaterCallback(bcmSeatHeatRl)));
-        }
+        if (everything) {
+            Integer rlOpt = callIntNoArg(SVC_BCM, IFACE_BCM, "getRLSeatHeatOption", false);
+            Integer rlSeat = callIntNoArg(SVC_BCM, IFACE_BCM, "getRLSeatHeatState", false);
+            decodeSeatState(out, "rear_left", rlSeat, false, rlOpt != null && rlOpt == 1);
+            if ((rlSeat == null || rlSeat < 0) && bcmSeatHeatRl >= 0) {
+                out.put("seat_heat.rear_left", String.valueOf(normalizeLegacyHeaterCallback(bcmSeatHeatRl)));
+            }
 
-        Integer rrOpt = callIntNoArg(SVC_BCM, IFACE_BCM, "getRRSeatHeatOption", false);
-        Integer rrSeat = callIntNoArg(SVC_BCM, IFACE_BCM, "getRRSeatHeatState", false);
-        decodeSeatState(out, "rear_right", rrSeat, false, rrOpt != null && rrOpt == 1);
-        if ((rrSeat == null || rrSeat < 0) && bcmSeatHeatRr >= 0) {
-            out.put("seat_heat.rear_right", String.valueOf(normalizeLegacyHeaterCallback(bcmSeatHeatRr)));
+            Integer rrOpt = callIntNoArg(SVC_BCM, IFACE_BCM, "getRRSeatHeatOption", false);
+            Integer rrSeat = callIntNoArg(SVC_BCM, IFACE_BCM, "getRRSeatHeatState", false);
+            decodeSeatState(out, "rear_right", rrSeat, false, rrOpt != null && rrOpt == 1);
+            if ((rrSeat == null || rrSeat < 0) && bcmSeatHeatRr >= 0) {
+                out.put("seat_heat.rear_right", String.valueOf(normalizeLegacyHeaterCallback(bcmSeatHeatRr)));
+            }
         }
-
         Integer wFl = callIntNoArg(SVC_BCM, IFACE_BCM, "getDrvWdwOpenState", false);
         Integer wFr = callIntNoArg(SVC_BCM, IFACE_BCM, "getAstWdwOpenState", false);
         Integer wRl = callIntNoArg(SVC_BCM, IFACE_BCM, "getRLWdwOpenState", false);
@@ -786,17 +843,21 @@ final class DirectCarServiceBridge {
             out.put("door.lock_state", anyUnlocked ? "0" : "1");
         }
 
-        // getHsOpnClsState() is EV Charge Door (CDM: 1=ON/Open, 2=OFF/Closed, 3=Invalid), NOT Power Tailgate!
-        Integer cdmState = callIntNoArg(SVC_BCM, IFACE_BCM, "getHsOpnClsState", false);
-        int effCdm = (cdmState != null && (cdmState == 1 || cdmState == 2)) ? cdmState.intValue() : bcmCdmState;
-        if (effCdm == 1 || effCdm == 2) {
-            out.put("charge_door.open", effCdm == 1 ? "1" : "0");
+        if (everything) {
+            // getHsOpnClsState() is EV Charge Door (CDM: 1=ON/Open, 2=OFF/Closed, 3=Invalid), NOT Power Tailgate!
+            Integer cdmState = callIntNoArg(SVC_BCM, IFACE_BCM, "getHsOpnClsState", false);
+            int effCdm = (cdmState != null && (cdmState == 1 || cdmState == 2)) ? cdmState.intValue() : bcmCdmState;
+            if (effCdm == 1 || effCdm == 2) {
+                out.put("charge_door.open", effCdm == 1 ? "1" : "0");
+            }
         }
         if (bcmTrunkOpen == 0 || bcmTrunkOpen == 1) {
             out.put("trunk.open", bcmTrunkOpen == 1 ? "1" : "0");
             out.put("trunk.ptg_state", bcmTrunkOpen == 1 ? "1" : "0");
         }
         putOpenFlag(out, "hood.open", bcmHoodOpen);
+
+        noteOpen(out);
 
         if (bcmWheelHeat == 0 || bcmWheelHeat == 1) {
             out.put("wheel_heat", bcmWheelHeat == 1 ? "1" : "0");
@@ -805,18 +866,20 @@ final class DirectCarServiceBridge {
             out.put("defogger", bcmDefogger == 1 ? "1" : "0");
         }
 
-        Integer cond = callIntNoArg(SVC_BCM, IFACE_BCM, "getBattCondIndSta", false);
-        if ((cond == null || cond < 0) && bcmBattCond >= 0) cond = bcmBattCond;
-        if (cond != null && (cond == 0 || cond == 1)) {
-            out.put("hv.conditioning_active", cond == 1 ? "1" : "0");
-        }
+        if (everything) {
+            Integer cond = callIntNoArg(SVC_BCM, IFACE_BCM, "getBattCondIndSta", false);
+            if ((cond == null || cond < 0) && bcmBattCond >= 0) cond = bcmBattCond;
+            if (cond != null && (cond == 0 || cond == 1)) {
+                out.put("hv.conditioning_active", cond == 1 ? "1" : "0");
+            }
 
-        // Gen5W EPB status on ISystemService.getEPBStatus(): 2 = engaged, 1 = released.
-        Integer sysEpb = callIntNoArg(SVC_SYSTEM, IFACE_SYSTEM, "getEPBStatus", false);
-        if (sysEpb != null && (sysEpb == 1 || sysEpb == 2)) {
-            out.put("parking_brake", sysEpb == 2 ? "1" : "0");
-        } else if (bcmParkBrake == 1 || bcmParkBrake == 2) {
-            out.put("parking_brake", bcmParkBrake == 2 ? "1" : "0");
+            // Gen5W EPB status on ISystemService.getEPBStatus(): 2 = engaged, 1 = released.
+            Integer sysEpb = callIntNoArg(SVC_SYSTEM, IFACE_SYSTEM, "getEPBStatus", false);
+            if (sysEpb != null && (sysEpb == 1 || sysEpb == 2)) {
+                out.put("parking_brake", sysEpb == 2 ? "1" : "0");
+            } else if (bcmParkBrake == 1 || bcmParkBrake == 2) {
+                out.put("parking_brake", bcmParkBrake == 2 ? "1" : "0");
+            }
         }
     }
 
@@ -1780,6 +1843,7 @@ final class DirectCarServiceBridge {
         if (ready != null && (ready == 0 || ready == 1)) fresh.put("hev.ready", String.valueOf(ready));
         Float rpm = readRpm();
         if (rpm != null) fresh.put("hev.rpm", String.valueOf(Math.round(rpm)));
+        if (mode != null) noteMode(mode, rpm);
         Integer bars = readHevFlag("CHARGE_STATE", 7);
         if (bars != null && bars >= 0 && bars < 0xFF) {
             fresh.put("hev.battery_level", String.valueOf(bars));
@@ -2059,6 +2123,26 @@ final class DirectCarServiceBridge {
             b.transact(tx.code, data, reply, 0);
             reply.readException();
             return Integer.valueOf(reply.readInt());
+        } catch (Throwable t) {
+            invalidateBinderIfDead(svc, b);
+            return null;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    private byte[] callBytes(String svc, String iface, String method) {
+        IBinder b = getBinder(svc);
+        TxEntry tx = resolveTx(iface, method, true);
+        if (b == null || tx == null || tx.returnType != byte[].class) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(iface);
+            b.transact(tx.code, data, reply, 0);
+            reply.readException();
+            return reply.createByteArray();
         } catch (Throwable t) {
             invalidateBinderIfDead(svc, b);
             return null;

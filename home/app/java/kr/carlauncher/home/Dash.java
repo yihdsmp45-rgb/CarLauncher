@@ -2,6 +2,8 @@ package kr.carlauncher.home;
 
 import android.content.Context;
 import android.graphics.*;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -55,7 +57,7 @@ final class Dash extends View {
     private Button pressed;
     private boolean held;
     private int map = SONG;
-    /** 왼쪽 카드: 0 속도계, 1 연비, 2 공기압. */
+    /** 왼쪽 카드: 0 속도계, 1 연비, 2 공기압·열림, 3 에너지 흐름(하이브리드만). */
     private int page;
     /** 단수를 고르는 중인 시트. driver·passenger, 아니면 빈 글. */
     String seat = "";
@@ -71,8 +73,10 @@ final class Dash extends View {
         this.car = car;
         this.listener = listener;
         stroke.setStyle(Paint.Style.STROKE);
-        body = asset("car/body.png");
-        lights = asset("car/light.png");
+        new Thread(() -> { // 화면이 먼저 뜨게 차 사진은 뒤에서 읽는다
+            Bitmap b = asset("car/body.png"), l = asset("car/light.png");
+            new Handler(Looper.getMainLooper()).post(() -> { lights = l; body = b; scene = null; redraw(LEFT); });
+        }).start();
         String[][] go = {{"projection", "안드로이드 오토"}, {"navi", "내비"}, {"phone", "전화"}, {"radio", "라디오"}, {"stock", "순정 홈"}, {"palette", "화면 꾸미기"}};
         for (int i = 0; i < go.length; i++) {
             float l = 1420 + (i % 2) * 237, t = 128 + (i / 2) * 147.33f;
@@ -130,7 +134,7 @@ final class Dash extends View {
         this.linked = linked;
         Calendar now = Calendar.getInstance();
         String[] keys = {
-            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : ""),
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : page == 3 ? car.mode() + car.flowName() : "") + car.openKey(),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
             clock(now) + date(now) + car.outside() + car.moving(),
             car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
@@ -149,8 +153,8 @@ final class Dash extends View {
         redraw(STRIP);
     }
 
-    /** 속도계 → 연비 → 공기압. */
-    void flip() { page = (page + 1) % 3; redraw(LEFT); }
+    /** 속도계 → 연비 → 공기압·열림 → 에너지 흐름(하이브리드만). */
+    void flip() { page = (page + 1) % (hybrid() ? 4 : 3); redraw(LEFT); }
 
     /** 짧은 안내를 3초 보인다. 빈 글이면 지운다. */
     void note(String s) {
@@ -201,9 +205,10 @@ final class Dash extends View {
 
     private void left(Canvas c) {
         card(c, LEFT, 22, false);
-        if (page > 0 && !editing) { if (page == 1) eco(c); else tires(c); kmh(c); energy(c); return; }
+        if (page == 3 && !hybrid()) page = 0; // 꾸미기에서 유종을 바꾼 뒤
+        if (page > 0 && !editing) { if (page == 1) eco(c); else if (page == 2) tires(c); else flow(c); kmh(c); energy(c); return; }
         boolean car = look.car == Look.CAR || look.car == Look.PHOTO && photo != null;
-        if (car) {
+        if (car && (body != null || look.car == Look.PHOTO)) {
             if (scene == null) scene = scene();
             c.drawBitmap(scene, 42, 26, null);
         }
@@ -232,7 +237,10 @@ final class Dash extends View {
         write(c, kmh < 0 ? "--" : "" + kmh, CX, car ? 172 : 235, car ? 71 : 91, WHITE, bold, 0);
         write(c, "km/h", CX, car ? 193 : 270, 19, GRAY, normal, 0);
 
-        if (linked && look.fuel == Look.GASOLINE) { // DCT인 휘발유만
+        String open = editing ? "" : this.car.opened(false); // 창문은 열고 달릴 때가 많아 여기서는 뺀다
+        if (!open.isEmpty()) {
+            write(c, open, CX, 404, 26, Look.AMBER, bold, 0);
+        } else if (linked && look.fuel == Look.GASOLINE) { // DCT인 휘발유만
             char gear = this.car.gear();
             String all = "PRND";
             float[] at = {122, 217, 315, 416};
@@ -256,19 +264,139 @@ final class Dash extends View {
         }
     }
 
-    private void tires(Canvas c) {
-        write(c, "공기압", CX, 68, 26, WHITE, bold, 0);
-        String[] name = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"}, key = {"fl", "fr", "rl", "rr"};
+    private void head(Canvas c, String s, int color) {
+        write(c, s, CX, 70, 28, color, bold, 0);
         fill.setColor(look.line);
         c.drawRect(68, 96, 472, 98, fill);
-        c.drawRect(68, 225, 472, 227, fill);
-        c.drawRect(269, 114, 271, 340, fill);
+    }
+
+    /** 가운데는 위에서 본 차(열린 곳은 주황), 양옆은 공기압. */
+    private void tires(Canvas c) {
+        String open = car.opened(true);
+        head(c, !open.isEmpty() ? open : car.closed() ? "공기압 · 모두 닫힘" : "공기압", open.isEmpty() ? WHITE : Look.AMBER);
+        c.save();
+        c.translate(CX, 226);
+        c.scale(.96f, .96f);
+        for (int i = 0; i < 4; i++) wheel(c, i, 0xFF0B1012);
+        shape(c, BODY, 0xFF8D989B, 0xFFC4CDCF, 2);
+        shape(c, HOOD, car.on("hood.open") ? Look.AMBER : 0xFF9AA5A8, 0xFF6D787B, 1.5f);
+        shape(c, MIRRORS, 0xFF7A8588, 0, 0);
+        shape(c, GLASS, 0xFF0B1315, 0, 0);
+        fill.setColor(0xFF707C7F);
+        c.drawRoundRect(new RectF(-36, -20, 36, 72), 8, 8, fill);
+        fill.setColor(car.on("sunroof.open") ? Look.AMBER : 0xFF20292B);
+        c.drawRoundRect(new RectF(-29, -13, 29, 37), 6, 6, fill);
+        String[] key = {"fl", "fr", "rl", "rr"};
         for (int i = 0; i < 4; i++) {
-            float l = i % 2 == 0 ? 68 : 292, y = i < 2 ? 96 : 225;
-            write(c, name[i], l, y + 44, 26, GRAY, normal, -1);
-            write(c, car.tire(key[i]), l + 118, y + 104, 52, WHITE, bold, 1);
-            write(c, "psi", l + 180, y + 103, 22, DIM, normal, 1);
+            float side = i % 2 == 0 ? -1 : 1, y = i < 2 ? -40 : 14, len = i < 2 ? 48 : 46;
+            Path w = new Path();
+            w.moveTo(side * 47, y); w.lineTo(side * 39, y + 6); w.lineTo(side * 39, y + 45); w.lineTo(side * 47, y + 48); w.close();
+            shape(c, w, car.on("window." + key[i]) ? Look.AMBER : 0xFF0B1315, 0, 0);
+            if (!car.on("door." + key[i])) continue;
+            stroke.setColor(Look.AMBER);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeWidth(7);
+            c.drawLine(side * 55, y, side * (55 + len * .72f), y + len * .7f, stroke);
+            stroke.setStrokeCap(Paint.Cap.BUTT);
         }
+        if (car.on("trunk.open")) shape(c, TRUNK, Look.AMBER, 0, 0);
+        c.restore();
+        for (int i = 0; i < 4; i++) {
+            float x = i % 2 == 0 ? 106 : 434, y = i < 2 ? 160 : 300;
+            write(c, car.tire(key[i]), x, y, 46, WHITE, bold, 0);
+            write(c, "psi", x, y + 28, 20, DIM, normal, 0);
+        }
+    }
+
+    /** 위에서 본 차의 모양. 가운데가 0,0이고 앞이 위. */
+    private static final Path BODY = curve("M -36 -116 Q 0 -127 36 -116 Q 53 -108 54 -86 L 55 88 Q 54 110 40 115 Q 0 121 -40 115 Q -54 110 -55 88 L -54 -86 Q -53 -108 -36 -116"),
+            HOOD = curve("M -42 -106 Q 0 -119 42 -106 L 45 -58 Q 0 -72 -45 -58"),
+            MIRRORS = curve("M -58 -42 L -71 -37 L -71 -28 L -58 -31 Z M 58 -42 L 71 -37 L 71 -28 L 58 -31"),
+            GLASS = curve("M -45 -53 Q 0 -68 45 -53 L 36 -22 Q 0 -30 -36 -22 Z M -36 76 Q 0 82 36 76 L 42 96 Q 0 103 -42 96"),
+            TRUNK = curve("M -44 100 Q 0 107 44 100 L 40 121 Q 0 128 -40 121");
+
+    /** M·L·Q·Z만 아는 그림 글. 끝은 닫는다. */
+    private static Path curve(String s) {
+        Path p = new Path();
+        String[] t = s.split(" ");
+        float[] v = new float[t.length];
+        for (int i = 0; i < t.length; i++) if (!"MLQZ".contains(t[i])) v[i] = Float.parseFloat(t[i]);
+        for (int i = 0; i < t.length; i++) {
+            switch (t[i]) {
+                case "M": p.moveTo(v[i + 1], v[i + 2]); break;
+                case "L": p.lineTo(v[i + 1], v[i + 2]); break;
+                case "Q": p.quadTo(v[i + 1], v[i + 2], v[i + 3], v[i + 4]); break;
+                case "Z": p.close(); break;
+            }
+        }
+        p.close();
+        return p;
+    }
+
+    private void shape(Canvas c, Path p, int color, int edge, float width) {
+        fill.setColor(color);
+        c.drawPath(p, fill);
+        if (width == 0) return;
+        stroke.setColor(edge);
+        stroke.setStrokeWidth(width);
+        c.drawPath(p, stroke);
+    }
+
+    /** 앞왼·앞오·뒤왼·뒤오. */
+    private void wheel(Canvas c, int i, int color) {
+        float x = i % 2 == 0 ? -55 : 55, y = i < 2 ? -72 : 68;
+        fill.setColor(color);
+        c.drawRoundRect(new RectF(x - 8, y - 20, x + 8, y + 20), 5, 5, fill);
+    }
+
+    /** 위에서 본 차 안에 엔진·모터·배터리와 지금 힘이 흐르는 길. 전기는 초록, 엔진은 주황. */
+    private void flow(Canvas c) {
+        int[] f = car.flow();
+        boolean engine = f[0] > 0 || f[2] > 0 || car.idling(), battery = f[3] != 0, motor = battery || f[1] != 0;
+        int wheels = f[1] != 0 ? GREEN : f[0] > 0 ? Look.AMBER : 0xFF0B1012, off = 0xFF6B7B81;
+        boolean moving = f[0] > 0 || f[1] != 0;
+        head(c, car.flowName(), engine && motor ? look.text : engine ? Look.AMBER : motor ? GREEN : WHITE);
+        c.save();
+        c.translate(CX, 230);
+        c.scale(1.04f, 1.04f);
+        for (int i = 0; i < 4; i++) if (i > 1 || !moving) wheel(c, i, 0xFF0B1012);
+        shape(c, BODY, look.track, 0xFF6B7B81, 2);
+        if (moving) for (int i = 0; i < 2; i++) wheel(c, i, wheels);
+        c.restore();
+        fill.setColor(off);
+        c.drawRect(140, 155, 222, 157, fill);
+        c.drawRect(318, 155, 400, 157, fill);
+        c.drawRect(318, 283, 378, 285, fill);
+        part(c, 226, 135, 260, 177, engine, Look.AMBER);
+        part(c, 280, 135, 314, 177, motor, GREEN);
+        part(c, 226, 262, 314, 306, battery, GREEN);
+        if (f[2] > 0) arrow(c, 270, 156, 1, 0, Look.AMBER);
+        for (int i = 0; i < 4; i++) if (battery) arrow(c, 297, 193 + i * 18, 0, f[3], GREEN);
+        write(c, "엔진", 132, 165, 26, engine ? WHITE : off, engine ? bold : normal, 1);
+        write(c, "모터", 408, 165, 26, motor ? WHITE : off, motor ? bold : normal, -1);
+        write(c, "배터리", 386, 293, 26, battery ? WHITE : off, battery ? bold : normal, -1);
+    }
+
+    private void part(Canvas c, float l, float t, float r, float b, boolean on, int color) {
+        RectF box = new RectF(l, t, r, b);
+        fill.setColor(on ? color : look.base);
+        c.drawRoundRect(box, 7, 7, fill);
+        stroke.setColor(on ? color : 0xFF6B7B81);
+        stroke.setStrokeWidth(2);
+        c.drawRoundRect(box, 7, 7, stroke);
+    }
+
+    /** 화살표 하나. dx·dy는 향하는 쪽. */
+    private void arrow(Canvas c, float x, float y, int dx, int dy, int color) {
+        Path p = new Path();
+        p.moveTo(x - dx * 4 - dy * 9, y - dy * 4 - dx * 9);
+        p.lineTo(x + dx * 5, y + dy * 5);
+        p.lineTo(x - dx * 4 + dy * 9, y - dy * 4 + dx * 9);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(4.5f);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        c.drawPath(p, stroke);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
     }
 
     private void kmh(Canvas c) {

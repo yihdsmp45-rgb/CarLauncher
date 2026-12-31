@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 15;
+    private static final int EXPECTED_APP_VERSION_CODE = 16;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -69,8 +69,8 @@ public final class HomeSwitcher {
     private static final long BOOT_GRACE_MS = 4_000L;
     private static final long HEALTH_CONFIRM_MS = 25_000L;
     private static final long DEADMAN_TIMEOUT_MS = 45_000L;
-    private static final long FAST_VEHICLE_POLL_MS = 100L;
-    private static final long EXTENDED_VEHICLE_POLL_MS = 500L;
+    private static final long FAST_VEHICLE_POLL_MS = 200L;
+    private static final long EXTENDED_VEHICLE_POLL_MS = 400L;
     private static final long HMG_VEHICLE_POLL_MS = 1200L;
     private static final long IDLE_VEHICLE_POLL_MS = 2000L;
     private static final long VEHICLE_DEMAND_WINDOW_MS = 5000L;
@@ -109,6 +109,7 @@ public final class HomeSwitcher {
     private final Map<String, String> directFastValues = new LinkedHashMap<String, String>();
     private final Map<String, String> directExtValues = new LinkedHashMap<String, String>();
     private final Map<String, String> mergedVehicleValues = new LinkedHashMap<String, String>();
+    private Map<String, String> published;
     private volatile JSONObject cachedVehicleJson;
     private volatile long lastVehicleDemandMs = 0L;
     private volatile long lastVehiclePollMs = 0L;
@@ -143,7 +144,8 @@ public final class HomeSwitcher {
 
     /** 우리 앱 추가: 이때까지 순정 홈이 앞에 있으면 차량 홈으로 바꾼다. 시동을 걸거나 잠들었다 깨면 새로 연다. */
     private static final long RAISE_MS = 60_000L;
-    private long raiseUntilMs;
+    private static final long RAISE_GAP_MS = 2_000L; // 앱이 뜰 틈을 주고 다시 부른다
+    private long raiseUntilMs, lastRaiseMs = -RAISE_GAP_MS;
     private int raises;
     private String lastTop = "";
     private long lastSleptMs = -1L;
@@ -250,7 +252,7 @@ public final class HomeSwitcher {
                     lastApkCheckElapsed = nowElapsed;
                     syncModApkIfNeededAsync(); // picks up a mod update without a head-unit restart
                 }
-                Thread.sleep(LOOP_TICK_MS);
+                rest();
             }
         } catch (InterruptedException ignored) {
             // Expected during shutdown
@@ -260,6 +262,20 @@ public final class HomeSwitcher {
             t.printStackTrace(System.err);
         } finally {
             closeSocketQuietly();
+        }
+    }
+
+    /** 다음 차례까지 쉰다. 시동 직후에는 첫 차례를 제때 하고, 그 뒤 1분은 0.5초마다 순정 홈이 앞인지만 본다. */
+    private void rest() throws InterruptedException {
+        long now = SystemClock.elapsedRealtime(), end = now + LOOP_TICK_MS;
+        if (!bootAutoChecked && bootGraceDeadlineMs < end) end = Math.max(now + 50L, bootGraceDeadlineMs);
+        while (running && (now = SystemClock.elapsedRealtime()) < end) {
+            Thread.sleep(Math.min(end - now, 500L));
+            now = SystemClock.elapsedRealtime();
+            if (now >= end) return;
+            synchronized (this) {
+                if (bootAutoChecked && !apkSyncInProgress && now < raiseUntilMs) raiseIfStock(now);
+            }
         }
     }
 
@@ -492,7 +508,8 @@ public final class HomeSwitcher {
             System.out.println("[HomeSwitcher] top=" + top + " elapsed=" + now);
         }
         boolean stock = top.startsWith(PreferredHomeHelper.STOCK_HOME.getPackageName() + "/") || top.contains("ResolverActivity");
-        if (!stock || raises >= 5) return;
+        if (!stock || raises >= 5 || now - lastRaiseMs < RAISE_GAP_MS) return;
+        lastRaiseMs = now;
         raises++;
         boolean ok = pmHelper.bringHomeToFront(PreferredHomeHelper.CUSTOM_HOME);
         System.out.println("[HomeSwitcher] raise " + raises + " ok=" + ok);
@@ -684,6 +701,8 @@ public final class HomeSwitcher {
         }
         if ("SAVE_CHECK".equals(cmd)) {
             Map<String, String> now;
+            directCar.everything = true;
+            try { Thread.sleep(1500); } finally { directCar.everything = false; }
             synchronized (liveVehicleLock) {
                 now = new LinkedHashMap<String, String>(mergedVehicleValues);
             }
@@ -826,7 +845,7 @@ public final class HomeSwitcher {
         long now = SystemClock.elapsedRealtime();
         synchronized (vehiclePollLock) {
             lastVehicleDemandMs = now;
-            if (cachedVehicleJson == null || (now - lastVehiclePollMs) > 250L) {
+            if (cachedVehicleJson == null || (now - lastVehiclePollMs) > 400L) {
                 vehiclePollLock.notifyAll();
             }
         }
@@ -872,6 +891,8 @@ public final class HomeSwitcher {
             }
         }
         TemperatureNormalizer.normalizeVehicleMap(mergedVehicleValues);
+        if (cachedVehicleJson != null && mergedVehicleValues.equals(published)) return; // 그대로면 답도 글자까지 같게 두어 앱이 다시 풀지 않는다
+        published = new LinkedHashMap<String, String>(mergedVehicleValues);
 
         JSONObject vals = new JSONObject();
         for (Map.Entry<String, String> entry : mergedVehicleValues.entrySet()) {

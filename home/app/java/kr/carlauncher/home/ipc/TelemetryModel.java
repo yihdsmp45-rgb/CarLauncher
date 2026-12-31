@@ -92,7 +92,7 @@ public final class TelemetryModel {
         }
     }
 
-    public static final long POLL_INTERVAL_MS = 100L;
+    public static final long POLL_INTERVAL_MS = 200L;
     private static final long SLOW_POLL_INTERVAL_MS = 1500L;
     private static final long HEAVY_POLL_INTERVAL_MS = 5000L;
     private static final long MIN_POLL_SLEEP_MS = 30L;

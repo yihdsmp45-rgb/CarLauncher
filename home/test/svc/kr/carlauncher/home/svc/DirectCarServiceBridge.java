@@ -17,6 +17,7 @@ final class DirectCarServiceBridge {
 
     private static final String FILE = "/data/local/tmp/fake.txt";
 
+    volatile boolean everything;
     void initDriveFuel(java.io.File dir) { }
     void flushDriveFuel() { }
     void pollTires(long now) { }

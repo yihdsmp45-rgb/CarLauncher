@@ -31,6 +31,13 @@ final class CanLog {
         return psi;
     }
 
+    /** 점검 기록용: 순정 서비스가 모아 둔 신호(번호 2 + 값 8의 되풀이)에서 공기압 0x3A1. */
+    static String service(byte[] d) {
+        if (d == null) return "없음";
+        for (int i = 0; i + 10 <= d.length; i += 10) if ((d[i] & 255) == 0x03 && (d[i + 1] & 255) == 0xA1) return hex(d, i + 2, 8);
+        return "0x3A1 없음, 받은 바이트 " + d.length;
+    }
+
     private static String listen(long ms, ByteArrayOutputStream all) {
         String end = "";
         LocalSocket s = new LocalSocket();

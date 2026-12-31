@@ -63,7 +63,51 @@ final class Car {
         return b == null || b < 0 || b > 8 ? -1 : Math.round(b * 1.5f);
     }
 
+    /** 힘이 흐르는 길. 엔진→바퀴, 바퀴→모터, 엔진→모터, 모터→배터리 차례로 1이면 그 방향, -1이면 거꾸로, 0이면 안 흐름. */
+    private static final int[][] FLOW = { // HEV_SYSTEM_MODE 번호 순서. K8에서 알려진 표이고 스포티지는 1(멈춤)과 8(83km/h, 엔진 1509rpm)만 확인
+        {0, 0, 0, 0}, {0, 0, 0, 0}, {0, -1, 0, -1}, {1, -1, 0, -1}, {1, 0, 0, 0}, {0, 0, 1, 1},
+        {0, 1, 0, 1}, {-1, 0, 0, 0}, {1, 0, 1, 1}, {0, -1, 1, 1}, {0, 1, 1, 1}, {-1, 1, 0, 1}};
+    private static final String[] FLOWS = {"대기", "대기", "EV 주행", "함께 주행", "엔진 주행", "엔진으로 충전", "감속 충전", "감속 중", "주행하며 충전", "주행하며 충전", "감속 충전", "감속 충전"};
+
+    /** 하이브리드 상태 번호 0~11. 모르면 -1. */
+    int mode() {
+        Integer m = whole("hev.mode");
+        return m == null || m < 0 || m >= FLOW.length ? -1 : m;
+    }
+
+    int[] flow() { return FLOW[Math.max(0, mode())]; }
+
+    /** 멈춘 채 엔진이 도는 중. */
+    boolean idling() { return mode() >= 0 && mode() < 2 && power().equals("엔진 켜짐"); }
+
+    String flowName() { return mode() < 0 ? "에너지 흐름" : idling() ? "엔진 켜짐" : FLOWS[mode()]; }
+
+    private static final String[][] OPENS = {{"door.fl", "운전석 문"}, {"door.fr", "조수석 문"}, {"door.rl", "뒤 왼쪽 문"}, {"door.rr", "뒤 오른쪽 문"}, {"trunk.open", "트렁크"}, {"hood.open", "보닛"},
+        {"window.fl", "운전석 창문"}, {"window.fr", "조수석 창문"}, {"window.rl", "뒤 왼쪽 창문"}, {"window.rr", "뒤 오른쪽 창문"}, {"sunroof.open", "선루프"}};
+
+    /** 열린 곳을 한 줄로. 없으면 빈 글. windows가 거짓이면 창문과 선루프는 뺀다. */
+    String opened(boolean windows) {
+        String first = null;
+        int n = 0;
+        for (int i = 0; i < (windows ? OPENS.length : 6); i++) if (on(OPENS[i][0])) { if (first == null) first = OPENS[i][1]; n++; }
+        return n == 0 ? "" : n == 1 ? first + " 열림" : first + " 외 " + (n - 1) + "곳 열림";
+    }
+
+    /** 모두 닫힌 것을 아는지. 선루프는 없는 차가 있어 몰라도 된다. */
+    boolean closed() {
+        for (int i = 0; i < 10; i++) if (!Boolean.FALSE.equals(flag(OPENS[i][0]))) return false;
+        return !on("sunroof.open");
+    }
+
+    /** 다시 그릴지 견줄 때 쓰는 글. */
+    String openKey() {
+        StringBuilder s = new StringBuilder();
+        for (String[] o : OPENS) s.append(raw(o[0]));
+        return s.toString();
+    }
+
     String power() {
+        if (mode() == 7) return "감속 중";
         switch (raw("hev.mode_name")) {
             case "ev": return "EV";
             case "hybrid": return "함께 주행";

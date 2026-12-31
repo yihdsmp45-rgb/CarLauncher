@@ -326,10 +326,20 @@ public final class SwitcherClient {
         }
     }
 
+    /** 마지막으로 푼 답. 글자까지 같으면 다시 풀지 않는다. */
+    private static final class Seen {
+        final String line;
+        final VehicleReply reply;
+        Seen(String line, VehicleReply reply) { this.line = line; this.reply = reply; }
+    }
+    private static volatile Seen seen;
+
     public static VehicleReply fetchVehicleBlocking() {
         Map<String, String> vals = new LinkedHashMap<String, String>();
         try {
             String line = sendRawCommandBlocking("VEHICLE");
+            Seen last = seen;
+            if (last != null && line.equals(last.line)) return last.reply;
             JSONObject j = new JSONObject(line);
             boolean ok = j.optBoolean("ok", false);
             int code = j.optInt("code", -1);
@@ -342,7 +352,9 @@ public final class SwitcherClient {
                     vals.put(k, vObj.optString(k, "-"));
                 }
             }
-            return new VehicleReply(ok && !vals.isEmpty(), code, err, vals);
+            VehicleReply reply = new VehicleReply(ok && !vals.isEmpty(), code, err, vals);
+            seen = new Seen(line, reply);
+            return reply;
         } catch (Throwable t) {
             return new VehicleReply(false, -1, "svc: " + t.getMessage(), vals);
         }
