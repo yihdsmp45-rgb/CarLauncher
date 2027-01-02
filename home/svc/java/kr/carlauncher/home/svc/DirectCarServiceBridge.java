@@ -195,14 +195,40 @@ final class DirectCarServiceBridge {
     /** 조수석 벨트를 맸는지. 0.3초쯤 걸린다. 모르는 차면 null. */
     Boolean passengerBelt() { return CanLog.passengerBelt(); }
 
-    private volatile int[] psi = {-1, -1, -1, -1};
+    private volatile int[] psi = {-1, -1, -1, -1, 0, 0, 0, 0}; // 공기압 넷, 저압 경고 넷
     private long lastTiresMs = -60_000L;
 
     /** 공기압은 천천히 바뀌므로 30초에 한 번만 잠깐 듣는다. */
     void pollTires(long now) {
         if (now - lastTiresMs < 30_000L) return;
         lastTiresMs = now;
-        psi = CanLog.tires();
+        int[] was = psi, next = CanLog.tires();
+        for (int i = 4; i < 8; i++) if (next[i] < 0) next[i] = was[i]; // 신호를 한 번 놓쳤다고 경고를 지웠다 다시 띄우지 않게
+        psi = next;
+        // 연비 계산에 쓸 수 있는지 보려고 남긴다. 12-30에는 엔진이 꺼진 채 읽어 0이었다
+        CanLog.add("연료 " + callNumericNoArgAsFloat("com.hkmc.micom.tmu", "com.hkmc.tmu.ITMUService", "getEngFuelRate", false) + "/"
+                + callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "realTimeFuel", true));
+    }
+
+    private Object system;
+
+    /** 점검 기록용. 드라이브 모드의 숫자들(다른 차에서는 0 컴포트, 1 스포츠, 2 에코, 5 스마트, 15 모름)과 후방 카메라. */
+    String modes() {
+        StringBuilder s = new StringBuilder("모드");
+        try {
+            if (system == null) system = Class.forName(IFACE_SYSTEM + "$Stub", false, getInterfaceLoader(false)).getMethod("asInterface", IBinder.class).invoke(null, getBinder(SVC_SYSTEM));
+            Object mode = system.getClass().getMethod("getIndividualDriveMode").invoke(system);
+            if (mode == null) s.append(" 없음");
+            else for (Field f : mode.getClass().getDeclaredFields()) {
+                if (f.getType() != int.class || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                s.append(' ').append(f.getName()).append('=').append(f.getInt(mode));
+            }
+        } catch (Throwable t) {
+            system = null; // 서비스가 다시 떴을 수 있으니 다음에 새로 잡는다
+            s.append(" 못 읽음 ").append((t.getCause() == null ? t : t.getCause()).getClass().getSimpleName());
+        }
+        return s + " 지형=" + callIntNoArg(SVC_SYSTEM, IFACE_SYSTEM, "getTerrainMode", false) + " 후방=" + callIntNoArg("com.hkmc.micom.mode", "com.hkmc.mode.IModeManager", "isRearViewOn", false);
     }
 
     void flushDriveFuel() {
@@ -465,7 +491,8 @@ final class DirectCarServiceBridge {
         ensureBcmListenerRegistered();
         ensureDatcListenerRegistered();
         int[] p = psi;
-        for (int i = 0; i < 4; i++) out.put("tire." + new String[] {"fl", "fr", "rl", "rr"}[i], String.valueOf(p[i]));
+        String[] wheel = {"fl", "fr", "rl", "rr"};
+        for (int i = 0; i < 4; i++) { out.put("tire." + wheel[i], String.valueOf(p[i])); out.put("tire.low." + wheel[i], String.valueOf(p[4 + i])); }
 
         // HSCAN: EV Range, SoC, Odometer, Charging, Tyres, Consumption
         if (everything) {

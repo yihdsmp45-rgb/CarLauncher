@@ -55,7 +55,7 @@ final class MediaLogTail {
                     try {
                         p = Runtime.getRuntime().exec(new String[]{"logcat", "-v", "brief", "-s",
                                 "BluetoothAvrcpCT:D", "BTA_BT_PLAYER_MANAGER:D", "SplitScreenViewBTAudio:D", "SplitScreen:D",
-                                "AAProjection:I"});
+                                "AAProjection:I", "ClusterService:D"});
                         BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
                         String line;
                         while ((line = r.readLine()) != null) {
@@ -78,6 +78,7 @@ final class MediaLogTail {
     }
 
     static void handle(String line) {
+        if (line.contains("ClusterService")) { WidgetLog.cluster(line); return; }
         long now = SystemClock.elapsedRealtime();
         // Android Auto session up/down: "btcmSetupConnectivityConnectionStatus connectionStatus = true"
         int cs = line.indexOf("connectionStatus = ");

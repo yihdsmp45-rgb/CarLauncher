@@ -159,7 +159,7 @@ final class Dash extends View {
         this.linked = linked;
         Calendar now = Calendar.getInstance();
         String[] keys = {
-            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : page == 3 ? car.mode() + car.flowName() : "") + car.openKey(),
+            linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : page == 3 ? car.mode() + car.flowName() : "") + car.openKey() + car.lowKey(),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
             clock(now) + date(now) + car.outside() + car.moving(),
             car.raw("climate.driver_only") + car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
@@ -279,6 +279,8 @@ final class Dash extends View {
         String open = editing ? "" : this.car.opened(false); // 창문은 열고 달릴 때가 많아 여기서는 뺀다
         if (!open.isEmpty()) {
             write(c, open, CX, 404, 26, Look.AMBER, bold, 0);
+        } else if (!editing && !this.car.lowTires().isEmpty()) {
+            write(c, this.car.lowTires(), CX, 404, 26, RED, bold, 0);
         } else if (linked && look.fuel == Look.GASOLINE) { // DCT인 휘발유만
             char gear = this.car.gear();
             String all = "PRND";
@@ -311,12 +313,12 @@ final class Dash extends View {
 
     /** 가운데는 위에서 본 차(열린 곳은 주황), 양옆은 공기압. */
     private void tires(Canvas c) {
-        String open = car.opened(true);
-        head(c, !open.isEmpty() ? open : car.closed() ? "공기압 · 모두 닫힘" : "공기압", open.isEmpty() ? WHITE : Look.AMBER);
+        String open = car.opened(true), low = car.lowTires();
+        if (!low.isEmpty()) head(c, low, RED); else head(c, !open.isEmpty() ? open : car.closed() ? "공기압 · 모두 닫힘" : "공기압", open.isEmpty() ? WHITE : Look.AMBER);
         c.save();
         c.translate(CX, 226);
         c.scale(.96f, .96f);
-        for (int i = 0; i < 4; i++) wheel(c, i, 0xFF0B1012);
+        for (int i = 0; i < 4; i++) wheel(c, i, car.low(new String[] {"fl", "fr", "rl", "rr"}[i]) ? RED : 0xFF0B1012);
         shape(c, BODY, 0xFF8D989B, 0xFFC4CDCF, 2);
         shape(c, HOOD, car.on("hood.open") ? Look.AMBER : 0xFF9AA5A8, 0xFF6D787B, 1.5f);
         shape(c, MIRRORS, 0xFF7A8588, 0, 0);
@@ -342,8 +344,9 @@ final class Dash extends View {
         c.restore();
         for (int i = 0; i < 4; i++) {
             float x = i % 2 == 0 ? 106 : 434, y = i < 2 ? 160 : 300;
-            write(c, car.tire(key[i]), x, y, 46, WHITE, bold, 0);
-            write(c, "psi", x, y + 28, 20, DIM, normal, 0);
+            boolean flat = car.low(key[i]);
+            write(c, car.tire(key[i]), x, y, 46, flat ? RED : WHITE, bold, 0);
+            write(c, flat ? "저압" : "psi", x, y + 28, 20, flat ? RED : DIM, flat ? bold : normal, 0);
         }
     }
 

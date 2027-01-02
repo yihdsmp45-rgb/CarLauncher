@@ -149,6 +149,26 @@ final class Car {
         return v == null || v <= 0 ? "--" : String.valueOf(v);
     }
 
+    private static final String[][] WHEELS = {{"fl", "앞 왼쪽"}, {"fr", "앞 오른쪽"}, {"rl", "뒤 왼쪽"}, {"rr", "뒤 오른쪽"}};
+
+    /** 순정이 저압이라고 알린 바퀴. */
+    boolean low(String wheel) { return on("tire.low." + wheel); }
+
+    /** 저압인 바퀴를 한 줄로. 없으면 빈 글. */
+    String lowTires() {
+        String first = null;
+        int n = 0;
+        for (String[] w : WHEELS) if (low(w[0])) { if (first == null) first = w[1]; n++; }
+        return n == 0 ? "" : n == 4 ? "타이어 모두 저압" : n == 1 ? first + " 타이어 저압" : first + " 외 " + (n - 1) + "곳 타이어 저압";
+    }
+
+    /** 저압이 달라졌는지 견줄 때 쓰는 글. */
+    String lowKey() {
+        StringBuilder s = new StringBuilder();
+        for (String[] w : WHEELS) s.append(low(w[0]) ? 1 : 0);
+        return s.toString();
+    }
+
     /** 주행 가능 거리 km. */
     String range() {
         Integer km = whole("fuel.dte");

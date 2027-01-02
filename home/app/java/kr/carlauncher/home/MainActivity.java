@@ -33,6 +33,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
     private String artPath = "";
     private WarmPlan planBefore;     // 꾸미기를 열 때의 오토워머 설정
     private int planTries = 5;       // 서비스에 설정을 알려 줄 남은 횟수. 0이면 알렸거나 그만둠
+    private String lowSeen = "0000"; // 이미 알린 저압 바퀴
     private String warmSeen = "";    // 이미 보인 오토워머 알림의 번호
     private boolean front;
 
@@ -133,6 +134,12 @@ public final class MainActivity extends Activity implements Dash.Listener {
         if (dash.editing && car.moving()) {
             cancel();
             Open.say(this, "출발해서 SETUP을 닫았습니다");
+        }
+        if (linked && !car.lowKey().equals(lowSeen)) {
+            boolean more = false;
+            for (int i = 0; i < 4; i++) more |= car.lowKey().charAt(i) > lowSeen.charAt(i);
+            lowSeen = car.lowKey();
+            if (more) Open.say(this, car.lowTires() + ". 안전한 곳에서 확인하세요");
         }
         String warm = linked ? s.getRaw("warmer.note") : "";
         int bar = warm.indexOf('|');

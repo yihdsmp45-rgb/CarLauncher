@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 21;
+    private static final int EXPECTED_APP_VERSION_CODE = 22;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -348,6 +348,7 @@ public final class HomeSwitcher {
                     directCar.pollDriveFuelBackground(); // no screen polling: keep counting distance
                 }
                 directCar.pollTires(nowElapsed);
+                WidgetLog.car(directCar.modes() + " " + procWatch.topActivity());
                 if (!apkSyncInProgress && nowElapsed - lastApkCheckElapsed > 60000L) {
                     lastApkCheckElapsed = nowElapsed;
                     syncModApkIfNeededAsync(); // picks up a mod update without a head-unit restart
@@ -629,6 +630,7 @@ public final class HomeSwitcher {
         } catch (IOException e) {
             s.append(e).append('\n');
         }
+        s.append(WidgetLog.text());
         s.append("\n[앱 기록]\n");
         try (java.io.RandomAccessFile f = new java.io.RandomAccessFile("/data/data/kr.carlauncher.home/files/notes.log", "r")) { // 앱의 Notes가 쓴다
             byte[] b = new byte[(int) Math.min(f.length(), 40_000L)];

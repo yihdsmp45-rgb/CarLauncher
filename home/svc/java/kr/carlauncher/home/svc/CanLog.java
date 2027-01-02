@@ -21,16 +21,24 @@ final class CanLog {
         return end + table(all.toByteArray());
     }
 
-    /** 공기압 psi: 앞왼·앞오·뒤왼·뒤오. 아직 모르는 바퀴는 -1. 스포티지 NQ5는 0x0FC(12-30 실차), 신호는 1초에 열 번쯤 온다. */
+    /** 공기압 psi 넷과 저압 경고 넷(1이면 저압, 신호가 없으면 -1): 앞왼·앞오·뒤왼·뒤오. 아직 모르는 바퀴는 -1. 스포티지 NQ5는 0x0FC(12-30 실차), 신호는 1초에 열 번쯤 온다. */
     static int[] tires() {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         listen(600, all);
-        byte[] d = all.toByteArray();
+        return tires(all.toByteArray());
+    }
+
+    /** 4번째 값이 순정의 바퀴별 경고다. 두 비트씩이고 1·2가 경고, 3은 무효(K8 순정 해석을 적은 gen5w-ccnc-home-theme에서 알았다). */
+    static int[] tires(byte[] d) {
         Map<Integer, int[]> seen = scan(d, new int[1]);
         keep(d, seen);
-        int[] at = seen.get(0x0FC), psi = {-1, -1, -1, -1};
-        for (int i = 0; at != null && i < 4; i++) { int v = d[at[1] + 4 + i] & 255; if (v >= 5 && v <= 80) psi[i] = v; }
-        return psi;
+        int[] at = seen.get(0x0FC), out = {-1, -1, -1, -1, -1, -1, -1, -1};
+        for (int i = 0; at != null && i < 4; i++) {
+            int v = d[at[1] + 4 + i] & 255, warn = d[at[1] + 3] >> i * 2 & 3;
+            if (v >= 5 && v <= 80) out[i] = v;
+            out[4 + i] = warn == 1 || warn == 2 ? 1 : 0;
+        }
+        return out;
     }
 
     private static final int KEEP = 60;
@@ -49,6 +57,11 @@ final class CanLog {
             kept.add(s.toString());
             if (kept.size() > KEEP) kept.removeFirst();
         }
+    }
+
+    /** 흐름에 한 줄 보탠다. */
+    static void add(String line) {
+        synchronized (kept) { if (!kept.isEmpty()) kept.add(kept.removeLast() + " " + line); }
     }
 
     static String flow() {
