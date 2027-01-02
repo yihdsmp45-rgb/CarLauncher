@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.carlauncher.home"
-    android:versionCode="20" android:versionName="1.19">
+    android:versionCode="21" android:versionName="1.20">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <!-- USB의 차량 사진 읽기, 블루투스 곡 재생·멈춤. 차 값은 권한 없이 서비스(carhome-svc)가 읽어 준다 -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />

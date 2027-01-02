@@ -165,7 +165,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
             case "map": if (!dash.editing) Open.navi(this); break;
             case "navi": Open.navi(this); break;
             case "phone": Open.phone(this); break;
-            case "radio": Open.radio(this); break;
+            case "radio": radio.press(() -> { if (front) Open.radio(this); }, text -> Open.say(this, text)); break;
             case "stock":
                 SwitcherClient.sendAsync("STAY_STOCK", s -> { }); // 시동 직후라면 서비스가 다시 덮지 않게
                 Open.stockHome(this);
