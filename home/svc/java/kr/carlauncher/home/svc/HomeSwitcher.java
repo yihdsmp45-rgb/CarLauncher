@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 18;
+    private static final int EXPECTED_APP_VERSION_CODE = 20;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -154,9 +154,15 @@ public final class HomeSwitcher {
     private long stockAskedMs = -60_000L;
 
     /** 오토워머가 차를 보고 시키는 길. */
-    private final Warmer warmer = new Warmer(new Warmer.CarLink() {
+    private final Warmer.CarLink carLink = new Warmer.CarLink() {
         @Override public Boolean ready() { return directCar.ready(); }
-        @Override public Boolean passengerBelt() { return directCar.passengerBelt(); }
+        @Override public Boolean passengerBelt() { // 오토워머와 Driver Only가 함께 물어도 한 번만 듣는다
+            if (SystemClock.elapsedRealtime() - beltAt > 2_000L) {
+                belt = directCar.passengerBelt();
+                beltAt = SystemClock.elapsedRealtime();
+            }
+            return belt;
+        }
         @Override public void wake() {
             synchronized (vehiclePollLock) {
                 lastVehicleDemandMs = SystemClock.elapsedRealtime();
@@ -177,6 +183,12 @@ public final class HomeSwitcher {
             return r.ok;
         }
         @Override public boolean allowed() { return state.homeEnabled && !state.userChoseStock && !isModDisabled(); }
+    };
+    private volatile Boolean belt;
+    private volatile long beltAt = -60_000L;
+    private final Warmer warmer = new Warmer(carLink);
+    private final DriverOnly driverOnly = new DriverOnly(carLink, new Runnable() {
+        @Override public void run() { warmer.passengerLeft(); }
     });
     private final Object warmerLock = new Object();
     private final File warmerFile, warmerBoot;
@@ -199,7 +211,9 @@ public final class HomeSwitcher {
                         if (serverSocket != null) { // 바꾸는 중이라 옛 서비스가 남아 있으면 둘이 함께 켜지 않는다
                             long now = SystemClock.elapsedRealtime();
                             if (first) { first = false; writeText(warmerBoot, boot); warmer.arm(now, "시동"); }
-                            warmer.tick(now, now - SystemClock.uptimeMillis());
+                            long slept = now - SystemClock.uptimeMillis();
+                            warmer.tick(now, slept);
+                            driverOnly.tick(now, slept, warmer.plan.only);
                         }
                         synchronized (warmerLock) { warmerLock.wait(1000L); }
                     } catch (InterruptedException e) {
@@ -991,6 +1005,8 @@ public final class HomeSwitcher {
         TemperatureNormalizer.normalizeVehicleMap(mergedVehicleValues);
         String warm = warmer.note(SystemClock.elapsedRealtime());
         if (!warm.isEmpty()) mergedVehicleValues.put("warmer.note", warm);
+        Boolean fastened = belt;
+        if (fastened != null && SystemClock.elapsedRealtime() - beltAt < 15_000L) mergedVehicleValues.put("belt.passenger", fastened ? "1" : "0");
         if (cachedVehicleJson != null && mergedVehicleValues.equals(published)) return; // 그대로면 답도 글자까지 같게 두어 앱이 다시 풀지 않는다
         published = new LinkedHashMap<String, String>(mergedVehicleValues);
 

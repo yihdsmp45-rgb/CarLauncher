@@ -47,7 +47,7 @@ final class Warmer {
     private volatile long noteUntil;
 
     private int phase = IDLE;
-    private long armedAt, readyAt, lastSlept = -1;
+    private long lastTick, armedAt, readyAt, lastSlept = -1;
     private Boolean lastReady;
     private WarmPlan now; // 이번 시동에 쓰는 설정
     private boolean vent;
@@ -59,6 +59,19 @@ final class Warmer {
     void touched(String cmd) {
         if (cmd.startsWith("seat_")) items[cmd.contains("driver") ? 0 : 1].touched = true;
         else if (cmd.equals("wheel_heat_toggle")) items[WHEEL].touched = true;
+    }
+
+    /** 조수석이 비어 시트를 껐다. 이번 시동에 켜려던 좌석이면 다시 타서 벨트를 맬 때 또 켠다. tick과 같은 스레드에서 부른다. */
+    void passengerLeft() {
+        Item m = items[1];
+        if (phase == WAIT || m.want == 0) return;
+        m.touched = m.raised = m.fresh = m.noted = false;
+        m.step = BELT;
+        m.tries = m.mine = 0;
+        m.since = lastTick;
+        m.nextAt = m.sampleAt = 0;
+        phase = RUN;
+        log("조수석: 내림, 다시 타면 켬");
     }
 
     /** 알림의 '끄기'. 다음 tick에서 끈다. */
@@ -78,6 +91,7 @@ final class Warmer {
     }
 
     void tick(long t, long slept) {
+        lastTick = t;
         if (lastSlept >= 0 && slept - lastSlept > 5_000L) arm(t, "잠들었다 깸");
         lastSlept = slept;
         Boolean ready = car.ready();

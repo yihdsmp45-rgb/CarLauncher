@@ -238,7 +238,7 @@ final class DirectCarServiceBridge {
 
     private static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("^(get|is|has|remain)[A-Z_].*");
     private static final java.util.regex.Pattern SKIP = java.util.regex.Pattern.compile("(?i)request|set[A-Z]|transaction|vin|serial|phone|address");
-    private static final java.util.regex.Pattern WORDS = java.util.regex.Pattern.compile("(?i)tire|tyre|tpms|press|seat|vent|gear|shift|trans(m|_)|soc|bat|charg|speed|moving|fuel|fci|fcu|econ|consum");
+    private static final java.util.regex.Pattern WORDS = java.util.regex.Pattern.compile("(?i)walk|tire|tyre|tpms|press|seat|vent|gear|shift|trans(m|_)|soc|bat|charg|speed|moving|fuel|fci|fcu|econ|consum");
 
     /** 인자가 없고 숫자를 돌려주는 읽기 항목만. 돌려주는 값이 없는 get…은 차에 요청을 보내는 것이라 뺀다. */
     private java.util.TreeSet<String> readable(String iface, boolean hcan, java.util.regex.Pattern words) {
@@ -332,6 +332,7 @@ final class DirectCarServiceBridge {
         s.append("\n[공기압 견주기]\n지금 방식 ").append(java.util.Arrays.toString(psi)).append("\n순정 서비스 ").append(CanLog.service(once)).append('\n');
         s.append("\n[라디오]\n").append(RadioNames.find());
         s.append("\n[차량 신호]\n").append(CanLog.record(6000));
+        s.append("\n[신호 흐름]\n").append(CanLog.flow());
         return s.toString();
     }
 

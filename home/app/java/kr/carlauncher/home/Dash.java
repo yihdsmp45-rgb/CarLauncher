@@ -41,7 +41,7 @@ final class Dash extends View {
         Button(String id, String icon, String name, float l, float t, float r, float b) { this.id = id; this.icon = icon; this.name = name; box = new RectF(l, t, r, b); }
     }
 
-    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>(), warm = new ArrayList<>();
+    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>(), warm = new ArrayList<>(), air = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG), picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), normal = Typeface.SANS_SERIF, thin = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -55,10 +55,10 @@ final class Dash extends View {
     boolean linked, editing, asking;
     /** 오토워머 설정. */
     WarmPlan plan = new WarmPlan();
-    /** 꾸미기 카드에서 오토워머를 보고 있는지. */
-    boolean warming;
+    /** SETUP에서 보고 있는 것: 0 화면 꾸미기, 1 오토워머, 2 공조. */
+    int tab;
     /** 오토워머가 켰다는 알림. 지도 위에 10초. */
-    private String warmed = "";
+    private String warmed = "", airSeen = "";
     private boolean cooled;
     private final Runnable cool = () -> warmed("");
     private final Button warmOff = new Button("warm:off", null, "끄기", 1092, 48, 1208, 104);
@@ -87,7 +87,7 @@ final class Dash extends View {
             Bitmap b = asset("car/body.png"), l = asset("car/light.png");
             new Handler(Looper.getMainLooper()).post(() -> { lights = l; body = b; scene = null; redraw(LEFT); });
         }).start();
-        String[][] go = {{"projection", "안드로이드 오토"}, {"navi", "내비"}, {"phone", "전화"}, {"radio", "라디오"}, {"stock", "순정 홈"}, {"palette", "화면 꾸미기"}};
+        String[][] go = {{"projection", "안드로이드 오토 &"}, {"navi", "내비"}, {"phone", "전화"}, {"radio", "라디오"}, {"stock", "순정 홈"}, {"palette", "SETUP"}};
         for (int i = 0; i < go.length; i++) {
             float l = 1420 + (i % 2) * 237, t = 128 + (i / 2) * 147.33f;
             home.add(new Button(go[i][0], go[i][0], go[i][1], l, t, l + 223, t + 133.33f));
@@ -126,9 +126,11 @@ final class Dash extends View {
         panel.add(new Button("lift", null, "", 1326, 264, 1870, 324));
         panel.add(new Button("strength", null, "", 1326, 334, 1870, 394));
         seg("fuel", 1348, 404, "휘발유", "디젤", "LPG", "하이브리드");
-        // 꾸미기와 오토워머를 오가는 이름표. 오토워머는 온도 세 줄, 줄마다 − + 와 칸 셋
+        // 화면 꾸미기, 오토워머, 공조를 오가는 이름표. 오토워머는 온도 세 줄, 줄마다 − + 와 칸 셋
         panel.add(new Button("tab0", null, "화면 꾸미기", 540, 46, 740, 110));
         panel.add(new Button("tab1", null, "오토워머", 752, 46, 902, 110));
+        panel.add(new Button("tab2", null, "공조", 924, 46, 1022, 110));
+        seg(air, "only", 1348, 146, "켬", "끔");
         for (int i = 0; i < 3; i++) {
             float t = 160 + i * 82, b = t + 72;
             warm.add(new Button("at" + i + "-", null, "−", 552, t, 624, b));
@@ -160,11 +162,15 @@ final class Dash extends View {
             linked + "|" + car.kmh() + car.gear() + car.fuel() + car.on("fuel.low") + (hybrid() ? car.battery() + car.power() : "") + (page == 1 ? car.economy("drive_fuel") + "|" + car.economy("avg_fuel") + "|" + car.range() : page == 2 ? car.tire("fl") + car.tire("fr") + car.tire("rl") + car.tire("rr") : page == 3 ? car.mode() + car.flowName() : "") + car.openKey(),
             car.source() + "|" + car.title() + "|" + car.artist() + "|" + car.time(0) + car.time(1) + Math.round(car.progress() * 824),
             clock(now) + date(now) + car.outside() + car.moving(),
-            car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
+            car.raw("climate.driver_only") + car.temp(true) + car.temp(false) + car.seat(true, false) + car.seat(true, true) + car.seat(false, false) + car.seat(false, true) + car.climate() + car.on("wheel_heat") + car.on("climate.ac") + car.on("defogger"),
         };
         RectF[] zones = {LEFT, MID, RIGHT, STRIP};
         for (int i = 0; i < keys.length; i++) if (!keys[i].equals(seen[i])) { seen[i] = keys[i]; redraw(zones[i]); }
+        String air = airNow();
+        if (!air.equals(airSeen)) { airSeen = air; if (editing && tab == 2) redraw(PANEL); }
     }
+
+    private String airNow() { return car.raw("climate.driver_only") + car.raw("belt.passenger") + car.raw("climate.on"); }
 
     /** 아래 줄을 그 시트의 단수 고르기로 바꾼다. 빈 글이면 닫는다. 그냥 두면 7초 뒤 닫힌다. */
     void seat(String who) {
@@ -576,9 +582,11 @@ final class Dash extends View {
         write(c, car.outside(), 1880, 97, 25, look.text, normal, 1);
         for (Button b : home.subList(0, 6)) {
             key(c, b, false);
-            icon(c, b.icon, b.box.centerX() - 21, b.box.top + 24, 42);
+            boolean two = b.id.equals("projection"); // 이름이 길어 두 줄
+            icon(c, b.icon, b.box.centerX() - 21, b.box.top + (two ? 14 : 24), 42);
             boolean locked = b.id.equals("palette") && car.moving(); // 달릴 때는 흐리게
-            write(c, b.name, b.box.centerX(), b.box.top + 102, fit(b.name, 200, 25, 18, normal), locked ? 0xFF6B7B81 : WHITE, normal, 0);
+            write(c, b.name, b.box.centerX(), b.box.top + (two ? 84 : 102), two ? 23 : fit(b.name, 200, 25, 18, normal), locked ? 0xFF6B7B81 : WHITE, normal, 0);
+            if (two) write(c, "애플 카플레이", b.box.centerX(), b.box.top + 114, 23, WHITE, normal, 0);
         }
     }
 
@@ -614,17 +622,19 @@ final class Dash extends View {
                 case "wheel_heat_toggle": on = car.on("wheel_heat"); name = "핸들 열선"; break;
                 case "climate_auto_power_toggle": on = car.on("climate.on"); name = car.climate(); break;
                 case "climate_ac_toggle": on = car.on("climate.ac"); name = "에어컨"; break;
-                default: on = car.on("defogger"); name = "뒷유리"; break;
+                default: on = car.on("defogger"); name = "뒷유리(사이드미러)"; break;
             }
             key(c, b, on);
-            icon(c, icon, b.box.centerX() - 20, 594, 40);
-            write(c, name, b.box.centerX(), 666, fit(name, 174, 23, 17, normal), WHITE, normal, 0);
+            boolean two = b.id.equals("rear_defrost_toggle"); // 이름이 길어 두 줄
+            icon(c, icon, b.box.centerX() - 20, two ? 580 : 594, 40);
+            write(c, name, b.box.centerX(), two ? 648 : 666, fit(name, 174, 23, 17, normal), WHITE, normal, 0);
+            if (two) write(c, "열선", b.box.centerX(), 678, 21, WHITE, normal, 0);
         }
         for (int i = 0; i < 2; i++) {
             float x = i == 0 ? 190 : 1730;
             String t = car.temp(i == 0);
             write(c, i == 0 ? "운전석" : "조수석", x, 613, 22, DIM, normal, 0);
-            write(c, t, x, 667, fit(t, 126, 44, 30, bold), WHITE, bold, 0);
+            write(c, t, x, 667, fit(t, 106, 44, 24, bold), WHITE, bold, 0);
         }
     }
 
@@ -635,12 +645,13 @@ final class Dash extends View {
         for (Button k : panel) if (common(k)) {
             boolean tab = k.id.startsWith("tab");
             if (!tab) { key(c, k, k.id.equals("save")); write(c, k.name, k.box.centerX(), k.box.centerY() + 9, 25, WHITE, normal, 0); continue; }
-            boolean on = k.id.equals("tab1") == warming;
+            boolean on = k.id.charAt(3) - '0' == this.tab;
             write(c, k.name, k.box.left + 12, 90, 32, on || k == pressed ? WHITE : 0xFF6B7B81, bold, -1);
             fill.setColor(look.accent);
             if (on) c.drawRoundRect(new RectF(k.box.left + 12, 104, k.box.left + 12 + text.measureText(k.name), 108), 2, 2, fill);
         }
-        if (warming) { warm(c); return; }
+        if (tab == 1) { warm(c); return; }
+        if (tab == 2) { air(c); return; }
         String[] a = {"전체 색", "색 고르기", "선명하게", "배경", "내 색", "가운데"}, b = {"차량 사진", "크기", "위아래", "진하기", "유종"};
         for (int i = 0; i < a.length; i++) write(c, a[i], 552, 163 + i * 70, 25, GRAY, normal, -1);
         for (int i = 0; i < b.length; i++) write(c, b[i], 1228, 163 + i * 70, 25, GRAY, normal, -1);
@@ -692,6 +703,25 @@ final class Dash extends View {
             if (on) c.drawRoundRect(r, 14, 14, stroke);
         }
         write(c, k.name, k.box.centerX(), k.box.centerY() + 9, size, WHITE, on ? bold : normal, 0);
+    }
+
+    // ---- 공조 ----
+
+    private void air(Canvas c) {
+        write(c, "Driver Only 자동", 552, 170, 28, WHITE, bold, -1);
+        write(c, "조수석 벨트를 매면 끄고, 1분 동안 매지 않으면 켭니다", 552, 204, 22, DIM, normal, -1);
+        for (Button k : air) option(c, k, plan.only ? 0 : 1, 24);
+        write(c, "지금 상태", 552, 276, 25, GRAY, normal, -1);
+        String[] name = {"공조", "Driver Only", "조수석 벨트"}, key = {"climate.on", "climate.driver_only", "belt.passenger"};
+        for (int i = 0; i < 3; i++) {
+            RectF r = new RectF(552 + i * 437, 296, 974 + i * 437, 416);
+            Boolean on = car.flag(key[i]);
+            card(c, r, 20, Boolean.TRUE.equals(on));
+            write(c, name[i], r.centerX(), 338, 22, DIM, normal, 0);
+            write(c, on == null ? "--" : i == 2 ? on ? "맴" : "안 맴" : on ? "켜짐" : "꺼짐", r.centerX(), 387, 34, WHITE, bold, 0);
+        }
+        write(c, "켤 때 조수석 열선·통풍도 끕니다 · 차 버튼으로 바꾼 것은 벨트가 다시 바뀔 때까지 그대로 둡니다", 552, 470, 22, DIM, normal, -1);
+        write(c, "공조가 켜져 있을 때만 바꿉니다 · 조수석 벨트만 보므로 뒷자리에 사람이 있어도 켭니다", 552, 510, 22, DIM, normal, -1);
     }
 
     // ---- 오토워머 ----
@@ -769,7 +799,7 @@ final class Dash extends View {
             write(c, b.name, x, 358, 36, WHITE, bold, 0);
             write(c, b.id.equals("ask4") ? "연료 + 배터리" : "연료량", x, 402, 24, DIM, normal, 0);
         }
-        write(c, "나중에 '화면 꾸미기'에서 바꿀 수 있습니다", 1200, 502, 25, GRAY, normal, 0);
+        write(c, "나중에 'SETUP'에서 바꿀 수 있습니다", 1200, 502, 25, GRAY, normal, 0);
     }
 
     private static int[] range(String id) {
@@ -837,8 +867,10 @@ final class Dash extends View {
 
     /** 꾸미기 안에서 끝나는 것. 나머지(저장·취소·처음으로·내 사진)는 MainActivity가 한다. */
     private boolean choose(String id) {
-        if (id.startsWith("tab")) { warming = id.equals("tab1"); redraw(PANEL); return true; }
-        if (warming) return chooseWarm(id);
+        if (id.startsWith("tab")) { tab = id.charAt(3) - '0'; redraw(PANEL); return true; }
+        if (id.startsWith("only")) { plan.only = id.equals("only0"); redraw(PANEL); return true; }
+        if (tab == 1) return chooseWarm(id);
+        if (tab == 2) return false;
         int n = id.charAt(id.length() - 1) - '0';
         if (id.startsWith("swatch")) { look.hue = Look.SWATCHES[n][0]; look.vivid = Look.SWATCHES[n][1]; }
         else if (id.startsWith("mine")) {
@@ -876,7 +908,7 @@ final class Dash extends View {
                 Button b = pressed;
                 press(null);
                 if (b == null || held || range(b.id) != null) return true;
-                if (!editing || !panel.contains(b) && !warm.contains(b) || !choose(b.id)) listener.tap(b.id);
+                if (!editing || !panel.contains(b) && !warm.contains(b) && !air.contains(b) || !choose(b.id)) listener.tap(b.id);
                 return true;
             default:
                 press(null);
@@ -886,8 +918,8 @@ final class Dash extends View {
 
     private Button find(float x, float y) {
         if (editing) {
-            for (Button b : panel) if ((!warming || common(b)) && b.box.contains(x, y)) return b;
-            if (warming) for (Button b : warm) if (b.box.contains(x, y)) return b;
+            for (Button b : panel) if ((tab == 0 || common(b)) && b.box.contains(x, y)) return b;
+            if (tab > 0) for (Button b : tab == 1 ? warm : air) if (b.box.contains(x, y)) return b;
         }
         if (!editing && !asking && !warmed.isEmpty() && x >= 536 && x < 1216 && y >= 40 && y < 112) return warmOff.box.contains(x, y) ? warmOff : null;
         if (!editing && asking) for (Button b : ask) if (b.box.contains(x, y)) return b;
@@ -924,7 +956,7 @@ final class Dash extends View {
     void edit(boolean on) {
         press(null);
         editing = on;
-        warming = false;
+        tab = 0;
         invalidate();
     }
 

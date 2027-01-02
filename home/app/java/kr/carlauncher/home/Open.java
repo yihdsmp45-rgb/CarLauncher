@@ -17,7 +17,7 @@ final class Open {
         if ("connected".equals(phone)) first(c, "안드로이드 오토", AUTO, CARPLAY, CONNECT);
         else if ("carplay".equals(last)) first(c, "카플레이", CARPLAY, AUTO, CONNECT);
         else if ("aa".equals(last)) first(c, "안드로이드 오토", AUTO, CARPLAY, CONNECT);
-        else first(c, "안드로이드 오토", CONNECT, AUTO, CARPLAY); // 아직 이어진 폰이 없으면 연결 화면
+        else first(c, "폰 연결", CONNECT, AUTO, CARPLAY); // 아직 이어진 폰이 없으면 연결 화면
     }
 
     static void navi(Context c) { first(c, "내비", new String[] {"com.mnsoft.navi", ".NaviApp"}, new String[] {"com.mnsoft.navi", ".MapApp"}); }

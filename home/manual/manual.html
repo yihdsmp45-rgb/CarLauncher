@@ -1,0 +1,70 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>차량 홈 1.19 간단 매뉴얼</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;font:10.5pt/1.55 "Malgun Gothic",sans-serif;color:#1d2b2a;word-break:keep-all}
+section{width:210mm;height:297mm;padding:14mm 15mm 12mm;position:relative;overflow:hidden;break-after:page}section:last-child{break-after:auto}
+h1{font-size:22pt;margin:0;line-height:1.2}.sub{color:#5b6c6a;margin:1mm 0 5mm}
+h2{font-size:13.5pt;margin:6mm 0 2mm;padding-bottom:1mm;border-bottom:.5mm solid #1c8f80}
+ul,ol{margin:0;padding-left:5.5mm}li{margin:.7mm 0}b{color:#0f6b60}
+img{display:block;width:180mm;border-radius:2mm}.cap{font-size:8.5pt;color:#5b6c6a;margin:1mm 0 0}
+table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:1.3mm 2mm;border-bottom:.2mm solid #cfdad8;vertical-align:top}td:first-child{width:46mm;font-weight:bold;color:#0f6b60}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}.four p{margin:1.5mm 0 0;font-size:9pt;line-height:1.45}
+.c{height:48.57mm;border-radius:2mm;background-size:175.3mm auto;background-position:-3.65mm -2.19mm}
+.warn{background:#fff3e0;border-left:1.2mm solid #e08a1e;padding:2mm 3mm;margin-top:3mm}
+footer{position:absolute;left:15mm;right:15mm;bottom:7mm;font-size:8pt;color:#7b8a88;display:flex;justify-content:space-between}
+</style>
+<section>
+<h1>차량 홈 간단 매뉴얼</h1><p class="sub">버전 1.19 · 스포티지 NQ5 하이브리드 기준</p>
+<img src="../screens/hybrid.png"><p class="cap">홈 화면. 사진의 지도와 숫자는 예시입니다.</p>
+<h2>설치·업데이트</h2>
+<ol><li><b>설치 USB 폴더(out/usb) 안의 파일과 폴더</b>를 USB 맨 위에 그대로 복사합니다.</li>
+<li>차를 세우고 USB를 꽂은 뒤 NEMESIS에서 설치합니다.</li>
+<li>오디오 화면을 다시 켭니다(재부팅). 순정 홈이 잠깐 보였다가 차량 홈으로 바뀝니다.</li>
+<li>처음 한 번은 유종을 고릅니다. 나중에 SETUP에서 바꿀 수 있습니다.</li></ol>
+<h2>홈 화면 버튼</h2>
+<table>
+<tr><td>속도계</td><td>누를 때마다 연비 → 공기압·열림 → 에너지 흐름 → 속도계로 바뀝니다.</td></tr>
+<tr><td>지도</td><td>누르면 순정 내비가 열립니다.</td></tr>
+<tr><td>이전·재생·다음</td><td>음악을 넘깁니다. 라디오를 들을 때는 채널을 넘깁니다.</td></tr>
+<tr><td>운전석·조수석 온도</td><td>− + 로 바꿉니다. Driver Only가 켜져 있으면 조수석 자리에 '운전석만'이 나옵니다.</td></tr>
+<tr><td>양쪽 시트 버튼</td><td>아래 줄에서 열선·통풍 단수나 끄기를 고릅니다. 그냥 두면 7초 뒤 닫힙니다.</td></tr>
+<tr><td>순정 홈</td><td>누르면 순정 홈을 잠깐 봅니다.</td></tr>
+<tr><td>SETUP</td><td>화면 꾸미기, 오토워머, 공조를 설정합니다.</td></tr>
+</table>
+<footer><span>차량 홈 1.19</span><span>1 / 3</span></footer></section>
+<section>
+<h2 style="margin-top:0">속도계를 누르면</h2>
+<div class="four">
+<div><div class="c" style="background-image:url(../screens/hybrid.png)"></div><p><b>속도계</b><br>문·트렁크·보닛이 열리면 한 줄로 알려 줍니다.</p></div>
+<div><div class="c" style="background-image:url(../screens/economy.png)"></div><p><b>연비</b><br>이번 주행은 시동을 끄고 3분이 지나면 새로 시작합니다.</p></div>
+<div><div class="c" style="background-image:url(../screens/tires.png)"></div><p><b>공기압·열림</b><br>공기압은 1분쯤 달려야 나옵니다. 열린 곳은 주황색입니다.</p></div>
+<div><div class="c" style="background-image:url(../screens/energy-flow.png)"></div><p><b>에너지 흐름</b><br>초록은 전기, 주황은 엔진입니다. 하이브리드만 나옵니다.</p></div></div>
+<p class="cap" style="margin-top:2mm">이번 주행 연비는 차가 주는 구간별 연비로 계산한 값이라 계기판과 조금 다를 수 있습니다. 짧은 거리에서는 차이가 더 큽니다.</p>
+<h2>SETUP → 오토워머</h2>
+<img src="../screens/auto-warmer.png" style="width:164mm;margin:0 auto 2mm">
+<ul><li>처음에는 꺼져 있습니다. <b>켬 → 저장</b>을 누르면 다음 시동부터 작동합니다.</li>
+<li>시동을 켤 때 바깥 온도에 맞춰 열선·통풍·핸들 열선을 켭니다. 온도와 단수는 줄마다 바꿀 수 있습니다.</li>
+<li><b>조수석은 벨트를 매면</b> 켭니다.</li>
+<li>'10분 뒤'에서 그대로, 2단 유지, 1단으로, 끄기 중에 고릅니다.</li>
+<li>켜면 지도 위에 10초 동안 알려 줍니다. <b>끄기</b>를 누르면 알림에 나온 것을 끕니다.</li>
+<li>이미 켜져 있던 시트와 직접 누른 것은 바꾸지 않습니다.</li></ul>
+<footer><span>차량 홈 1.19</span><span>2 / 3</span></footer></section>
+<section>
+<h2 style="margin-top:0">SETUP → 공조 (Driver Only 자동)</h2>
+<img src="../screens/driver-only.png" style="width:150mm;margin:0 auto 2mm">
+<ul><li>처음에는 꺼져 있습니다. <b>켬 → 저장</b>을 누르면 바로 작동합니다.</li>
+<li><b>조수석 벨트를 매면</b> Driver Only를 끕니다.</li>
+<li><b>1분 동안 매지 않으면</b> Driver Only를 켜고 조수석 열선·통풍을 끕니다.</li>
+<li>차 버튼으로 바꾼 것은 벨트가 다시 바뀌거나 시동을 다시 켤 때까지 그대로 둡니다.</li></ul>
+<div class="warn">조수석 벨트만 봅니다. 뒷자리에 사람이 있으면 차의 Driver Only 버튼을 한 번 눌러 꺼 주세요.</div>
+<h2>SETUP → 화면 꾸미기</h2>
+<img src="../screens/customize.png" style="width:150mm;margin:0 auto 2mm">
+<ul><li>색, 배경, 차량 사진, 유종, 가운데(지도·곡 정보)를 바꾸고 <b>저장</b>을 누릅니다.</li>
+<li>내 차 사진: USB의 CarLauncher 폴더에 car.png나 car.jpg를 넣어 꽂고 <b>내 사진 → 저장</b>을 누릅니다.</li></ul>
+<h2>문제가 생기면</h2>
+<table>
+<tr><td>순정 홈을 계속 쓰기</td><td>'순정 홈' 버튼을 두 번 이어서 길게 누릅니다. 되돌릴 때는 NEMESIS에서 차량 홈을 열고 한 번 길게 누릅니다.</td></tr>
+<tr><td>화면이 이상할 때</td><td>복구 USB(out/usb-recovery)를 쓰거나, 빈 파일 REVERT_LAUNCHER.txt를 넣은 USB를 꽂고 1분쯤 기다립니다.</td></tr>
+<tr><td>점검 기록 저장</td><td>USB를 꽂고 속도계를 길게 누르면 USB의 CarLauncher 폴더에 저장됩니다.</td></tr>
+</table>
+<footer><span>차량 홈 1.19</span><span>3 / 3</span></footer></section></html>

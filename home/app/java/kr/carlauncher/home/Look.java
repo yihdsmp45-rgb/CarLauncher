@@ -4,7 +4,7 @@ import android.content.SharedPreferences;
 import java.util.ArrayList;
 import java.util.List;
 
-/** '화면 꾸미기'에서 고르는 것과, 거기서 나오는 색. 고른 색 하나로 카드·테두리·아이콘 색을 모두 만든다. */
+/** SETUP의 '화면 꾸미기'에서 고르는 것과, 거기서 나오는 색. 고른 색 하나로 카드·테두리·아이콘 색을 모두 만든다. */
 final class Look {
     static final int BLACK = 0, GRAY = 1, TINT = 2;      // 배경
     static final int NONE = 0, CAR = 1, PHOTO = 2;       // 차량 사진

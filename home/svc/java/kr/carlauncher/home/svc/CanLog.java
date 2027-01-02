@@ -26,9 +26,35 @@ final class CanLog {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         listen(600, all);
         byte[] d = all.toByteArray();
-        int[] at = scan(d, new int[1]).get(0x0FC), psi = {-1, -1, -1, -1};
+        Map<Integer, int[]> seen = scan(d, new int[1]);
+        keep(d, seen);
+        int[] at = seen.get(0x0FC), psi = {-1, -1, -1, -1};
         for (int i = 0; at != null && i < 4; i++) { int v = d[at[1] + 4 + i] & 255; if (v >= 5 && v <= 80) psi[i] = v; }
         return psi;
+    }
+
+    private static final int KEEP = 60;
+    private static final java.util.ArrayDeque<String> kept = new java.util.ArrayDeque<String>();
+    private static final Map<Integer, String> last = new TreeMap<Integer, String>();
+
+    /** 점검 기록용: 공기압을 들을 때 함께 온 신호에서 바뀐 것만 시각과 함께 30분쯤 모은다. 엔진의 연료 사용량 신호를 찾는 데 쓴다. */
+    private static void keep(byte[] d, Map<Integer, int[]> seen) {
+        if (seen.isEmpty()) return;
+        StringBuilder s = new StringBuilder(String.format(Locale.US, "%tT", System.currentTimeMillis()));
+        synchronized (kept) {
+            for (Map.Entry<Integer, int[]> e : seen.entrySet()) {
+                String v = hex(d, e.getValue()[1], 8).replace(" ", "");
+                if (!v.equals(last.put(e.getKey(), v))) s.append(String.format(Locale.US, " %X:%s", e.getKey(), v));
+            }
+            kept.add(s.toString());
+            if (kept.size() > KEEP) kept.removeFirst();
+        }
+    }
+
+    static String flow() {
+        StringBuilder s = new StringBuilder();
+        synchronized (kept) { for (String l : kept) s.append(l).append('\n'); }
+        return s.toString();
     }
 
     /** 조수석 벨트. 신호가 없으면 null. 스포티지 NQ5는 0x001의 5번째 값에서 5~6번째 비트가 1이면 맨 것(12-31 실차). */

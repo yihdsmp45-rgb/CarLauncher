@@ -122,6 +122,7 @@ final class Car {
 
     String temp(boolean driver) {
         if (Boolean.FALSE.equals(flag("climate.on"))) return "꺼짐";
+        if (!driver && on("climate.driver_only")) return "운전석만";
         String v = raw(driver ? "climate.driver_temp" : "climate.passenger_temp");
         if ("OFF".equalsIgnoreCase(v)) return "꺼짐";
         Float f = number(driver ? "climate.driver_temp" : "climate.passenger_temp");

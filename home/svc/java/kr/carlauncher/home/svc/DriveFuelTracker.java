@@ -26,10 +26,14 @@ final class DriveFuelTracker {
     private static final long RESET_OFF_MS = 180000L, RESET_UNKNOWN_MS = 3600000L;
     private static final long SAVE_ACTIVE_INTERVAL_MS = 30000L;
 
+    /** 서서 엔진만 돈 구간은 차가 연비를 주지 않는다. 그때의 초당 연료 L: 01-02 기록에서 계기판과의 차이 0.06L / 200초. */
+    private static final double IDLE_L_PER_MS = 0.00031 / 1000;
+
     private final File stateFile;
     private final File tmpFile;
     private double totalDistKm;
     private double totalFuelL;
+    private double idleFuelL; // totalFuelL 가운데 서서 쓴 것으로 어림한 양
     private double segDistKm;
     /** 마지막으로 본 주행거리와, 마지막 구간이 끝났을 때의 주행거리. 화면이 켜지기 전에 달린 거리도 이것으로 안다. */
     private double odo = -1, closeOdo = -1;
@@ -114,7 +118,7 @@ final class DriveFuelTracker {
     }
 
     synchronized String log() {
-        StringBuilder s = new StringBuilder(String.format(Locale.US, "보인 값 " + getDriveFuelFormatted() + ", 합계 %.2fkm %.3fL, 지금 구간 %.2fkm, 주행거리 %.1f(구간 시작 %.1f)\n", totalDistKm, totalFuelL, segDistKm, odo, closeOdo));
+        StringBuilder s = new StringBuilder(String.format(Locale.US, "보인 값 " + getDriveFuelFormatted() + ", 합계 %.2fkm %.3fL(서서 %.3fL), 지금 구간 %.2fkm, 주행거리 %.1f(구간 시작 %.1f)\n", totalDistKm, totalFuelL, idleFuelL, segDistKm, odo, closeOdo));
         for (String l : log) s.append(l).append('\n');
         return s.toString();
     }
@@ -142,6 +146,10 @@ final class DriveFuelTracker {
             totalFuelL += segDistKm / kmPerL;
             totalEngineMs += engine;
             segmentCount++;
+        } else if (segDistKm < MIN_SEG_DIST_KM) {
+            totalDistKm += segDistKm;
+            totalFuelL += engine * IDLE_L_PER_MS;
+            idleFuelL += engine * IDLE_L_PER_MS;
         }
         segDistKm = 0;
         if (odo >= 0) closeOdo = odo;
@@ -159,7 +167,7 @@ final class DriveFuelTracker {
             double seg = segDistKm, byOdo = odo - closeOdo;
             if (closeOdo >= 0 && byOdo >= 0 && byOdo <= 10) seg = Math.max(byOdo, Math.min(seg, byOdo + 0.1)); // 주행거리는 0.1km씩 는다
             km += seg;
-            l += totalFuelL * engineMs / totalEngineMs;
+            l += seg < MIN_SEG_DIST_KM ? engineMs * IDLE_L_PER_MS : (totalFuelL - idleFuelL) * engineMs / totalEngineMs;
         }
         double v = Math.min(km / l, 99.9);
         return String.format(Locale.US, "%.1f", v);
@@ -171,7 +179,7 @@ final class DriveFuelTracker {
 
     private void resetLocked() {
         totalDistKm = 0;
-        totalFuelL = 0;
+        totalFuelL = idleFuelL = 0;
         segDistKm = 0;
         if (odo >= 0) closeOdo = odo;
         log.clear();
@@ -190,6 +198,7 @@ final class DriveFuelTracker {
             p.load(in);
             totalDistKm = parseDouble(p.getProperty("totalDistKm"), 0);
             totalFuelL = parseDouble(p.getProperty("totalFuelL"), 0);
+            idleFuelL = Math.max(0, Math.min(totalFuelL, parseDouble(p.getProperty("idleFuelL"), 0)));
             odo = parseDouble(p.getProperty("odo"), -1);
             closeOdo = parseDouble(p.getProperty("closeOdo"), -1);
             knowsReady = "1".equals(p.getProperty("knowsReady"));
@@ -221,6 +230,7 @@ final class DriveFuelTracker {
         Properties p = new Properties();
         p.setProperty("totalDistKm", String.format(Locale.US, "%.6f", totalDistKm));
         p.setProperty("totalFuelL", String.format(Locale.US, "%.6f", totalFuelL));
+        p.setProperty("idleFuelL", String.format(Locale.US, "%.6f", idleFuelL));
         p.setProperty("odo", String.format(Locale.US, "%.1f", odo));
         p.setProperty("closeOdo", String.format(Locale.US, "%.1f", closeOdo));
         p.setProperty("knowsReady", knowsReady ? "1" : "0");
