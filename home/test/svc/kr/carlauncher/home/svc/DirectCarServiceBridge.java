@@ -21,7 +21,9 @@ final class DirectCarServiceBridge {
     void initDriveFuel(java.io.File dir) { }
     void flushDriveFuel() { }
     void pollTires(long now) { }
-    String modes() { MediaLogTail.ensureStarted(); return "모드 " + read().get("drive_mode"); }
+    private Integer whole(String k) { String v = read().get(k); return v == null ? null : Integer.valueOf(v); }
+    Integer driveMode() { MediaLogTail.ensureStarted(); return whole("fake.mode"); }
+    Integer rear() { return whole("fake.rear"); }
     Boolean ready() { String v = read().get("hev.ready"); return v == null ? null : v.equals("1"); }
     Boolean passengerBelt() { String v = read().get("belt.passenger"); return v == null ? null : v.equals("1"); }
     void pollDriveFuelBackground() { }

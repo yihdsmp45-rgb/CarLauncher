@@ -41,7 +41,7 @@ final class Dash extends View {
         Button(String id, String icon, String name, float l, float t, float r, float b) { this.id = id; this.icon = icon; this.name = name; box = new RectF(l, t, r, b); }
     }
 
-    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>(), warm = new ArrayList<>(), air = new ArrayList<>();
+    private final List<Button> home = new ArrayList<>(), panel = new ArrayList<>(), ask = new ArrayList<>(), seats = new ArrayList<>(), songs = new ArrayList<>(), maps = new ArrayList<>(), warm = new ArrayList<>(), air = new ArrayList<>(), band = new ArrayList<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG), picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface bold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), normal = Typeface.SANS_SERIF, thin = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -55,7 +55,7 @@ final class Dash extends View {
     boolean linked, editing, asking;
     /** 오토워머 설정. */
     WarmPlan plan = new WarmPlan();
-    /** SETUP에서 보고 있는 것: 0 화면 꾸미기, 1 오토워머, 2 공조. */
+    /** SETUP에서 보고 있는 것: 0 화면 꾸미기, 1 오토워머, 2 공조, 3 위젯. */
     int tab;
     /** 오토워머가 켰다는 알림. 지도 위에 10초. */
     private String warmed = "", airSeen = "";
@@ -130,6 +130,8 @@ final class Dash extends View {
         panel.add(new Button("tab0", null, "화면 꾸미기", 540, 46, 740, 110));
         panel.add(new Button("tab1", null, "오토워머", 752, 46, 902, 110));
         panel.add(new Button("tab2", null, "공조", 924, 46, 1022, 110));
+        panel.add(new Button("tab3", null, "위젯", 1044, 46, 1142, 110));
+        seg(band, "strip", 1348, 146, "켬", "끔");
         seg(air, "only", 1348, 146, "켬", "끔");
         for (int i = 0; i < 3; i++) {
             float t = 160 + i * 82, b = t + 72;
@@ -655,6 +657,7 @@ final class Dash extends View {
         }
         if (tab == 1) { warm(c); return; }
         if (tab == 2) { air(c); return; }
+        if (tab == 3) { band(c); return; }
         String[] a = {"전체 색", "색 고르기", "선명하게", "배경", "내 색", "가운데"}, b = {"차량 사진", "크기", "위아래", "진하기", "유종"};
         for (int i = 0; i < a.length; i++) write(c, a[i], 552, 163 + i * 70, 25, GRAY, normal, -1);
         for (int i = 0; i < b.length; i++) write(c, b[i], 1228, 163 + i * 70, 25, GRAY, normal, -1);
@@ -725,6 +728,35 @@ final class Dash extends View {
         }
         write(c, "켤 때 조수석 열선·통풍도 끕니다 · 차 버튼으로 바꾼 것은 벨트가 다시 바뀔 때까지 그대로 둡니다", 552, 470, 22, DIM, normal, -1);
         write(c, "공조가 켜져 있을 때만 바꿉니다 · 조수석 벨트만 보므로 뒷자리에 사람이 있어도 켭니다", 552, 510, 22, DIM, normal, -1);
+    }
+
+    // ---- 위젯 ----
+
+    private final StripArt sample = new StripArt();
+
+    private void band(Canvas c) {
+        write(c, "안드로이드 오토·카플레이 위의 띠", 552, 170, 28, WHITE, bold, -1);
+        write(c, "그 화면을 볼 때 위쪽에 차량 정보를 띄웁니다", 552, 204, 22, DIM, normal, -1);
+        for (Button k : band) option(c, k, look.strip ? 0 : 1, 24);
+        String[] name = {"평소", "단속 카메라가 있을 때"};
+        for (int i = 0; i < 2; i++) {
+            write(c, name[i] + " (보기)", 552, 284 + i * 114, 22, GRAY, normal, -1);
+            sample.set(car, look);
+            sample.economy = "11.5";
+            sample.energy = look.fuel == Look.HYBRID ? "6" : "54";
+            sample.mode = "에코";
+            sample.modeColor = GREEN;
+            sample.low = "";
+            sample.limit = i == 0 ? 0 : 60;
+            sample.meters = 350;
+            sample.average = -1;
+            c.save();
+            c.translate(1848 - sample.width(), 232 + i * 114);
+            sample.draw(c);
+            c.restore();
+        }
+        write(c, "'차량 홈'을 누르면 돌아오고, 나머지 자리를 좌우로 끌면 옮겨집니다 · 후진할 때는 숨깁니다", 552, 480, 22, DIM, normal, -1);
+        write(c, "단속 안내는 순정 내비가 알려 줄 때만 나옵니다 · 드라이브 모드는 차가 알려 줄 때만 나옵니다", 552, 518, 22, DIM, normal, -1);
     }
 
     // ---- 오토워머 ----
@@ -872,8 +904,9 @@ final class Dash extends View {
     private boolean choose(String id) {
         if (id.startsWith("tab")) { tab = id.charAt(3) - '0'; redraw(PANEL); return true; }
         if (id.startsWith("only")) { plan.only = id.equals("only0"); redraw(PANEL); return true; }
+        if (id.startsWith("strip")) { look.strip = id.equals("strip0"); redraw(PANEL); return true; }
         if (tab == 1) return chooseWarm(id);
-        if (tab == 2) return false;
+        if (tab > 1) return false;
         int n = id.charAt(id.length() - 1) - '0';
         if (id.startsWith("swatch")) { look.hue = Look.SWATCHES[n][0]; look.vivid = Look.SWATCHES[n][1]; }
         else if (id.startsWith("mine")) {
@@ -911,7 +944,7 @@ final class Dash extends View {
                 Button b = pressed;
                 press(null);
                 if (b == null || held || range(b.id) != null) return true;
-                if (!editing || !panel.contains(b) && !warm.contains(b) && !air.contains(b) || !choose(b.id)) listener.tap(b.id);
+                if (!editing || !panel.contains(b) && !warm.contains(b) && !air.contains(b) && !band.contains(b) || !choose(b.id)) listener.tap(b.id);
                 return true;
             default:
                 press(null);
@@ -922,7 +955,7 @@ final class Dash extends View {
     private Button find(float x, float y) {
         if (editing) {
             for (Button b : panel) if ((tab == 0 || common(b)) && b.box.contains(x, y)) return b;
-            if (tab > 0) for (Button b : tab == 1 ? warm : air) if (b.box.contains(x, y)) return b;
+            if (tab > 0) for (Button b : tab == 1 ? warm : tab == 2 ? air : band) if (b.box.contains(x, y)) return b;
         }
         if (!editing && !asking && !warmed.isEmpty() && x >= 536 && x < 1216 && y >= 40 && y < 112) return warmOff.box.contains(x, y) ? warmOff : null;
         if (!editing && asking) for (Button b : ask) if (b.box.contains(x, y)) return b;

@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
     private Radio radio;
     private Look before;             // 꾸미기를 열 때의 모습
     private Bitmap photo, trying;    // 저장된 사진, 저장 전 사진
-    private BroadcastReceiver songs;
+    private BroadcastReceiver songs, modes;
     private int missed = 2;          // 서비스 답을 연달아 못 받은 횟수
     private String artPath = "";
     private WarmPlan planBefore;     // 꾸미기를 열 때의 오토워머 설정
@@ -74,6 +74,13 @@ public final class MainActivity extends Activity implements Dash.Listener {
         telemetry.setListener(s -> refresh());
         songs = MediaInfoStore.newReceiver();
         registerReceiver(songs, MediaInfoStore.filter());
+        modes = new BroadcastReceiver() { // 점검 기록용: 서비스가 읽은 드라이브 모드 번호와 견준다
+            @Override public void onReceive(android.content.Context c, Intent i) {
+                Object m = i.getExtras() == null ? null : i.getExtras().get("DriveMode");
+                Notes.add(c, "드라이브 모드 방송 " + m);
+            }
+        };
+        registerReceiver(modes, new android.content.IntentFilter("com.hkmc.intent.action.DRIVE_MODE_CHANGED"));
     }
 
     @Override protected void onResume() {
@@ -106,6 +113,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
         handler.removeCallbacksAndMessages(null);
         BtAvrcp.release();
         unregisterReceiver(songs);
+        unregisterReceiver(modes);
         super.onDestroy();
     }
 
@@ -187,6 +195,7 @@ public final class MainActivity extends Activity implements Dash.Listener {
             case "reset":
                 if (dash.tab == 0) dash.look = dash.look.first();
                 else if (dash.tab == 2) dash.plan.only = false;
+                else if (dash.tab == 3) dash.look.strip = true;
                 else { boolean only = dash.plan.only; dash.plan = new WarmPlan(); dash.plan.only = only; }
                 dash.repaint();
                 break;

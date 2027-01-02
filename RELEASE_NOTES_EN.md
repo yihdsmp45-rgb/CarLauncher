@@ -5,7 +5,21 @@
 Changes by version for Car Home (차량 홈), a replacement for the stock home screen, used on a 2023 Kia Sportage NQ5 Hybrid (Gen5W). Newest version first.
 For instructions, see the [quick manual](home/차량홈_매뉴얼.pdf) (Korean). The app itself is in Korean; button names below are translated.
 
-> **The changes in 1.19, 1.20 and 1.21 have not been checked in a real car yet.** They have only been checked in an emulator.
+> **1.22 has not been checked in a real car yet.** Turning off the passenger seat (1.19) and the low tire pressure display (1.21) have also not been seen working in real use. All of them have been checked in an emulator.
+
+## 1.22 (2027-01-02)
+
+**New**
+- Shows a strip at the top of the Android Auto and Apple CarPlay screens, with fuel economy for the current trip, the battery level (fuel level if not a hybrid), the drive mode and a "Car Home" button.
+- When the stock navigation reports a speed camera, the strip shows the speed limit and the remaining distance, or your average speed in an average speed zone. If a tire is low, it shows which one.
+- Drag the strip left or right to move it. It is hidden while the rear camera is on. Turn it off in the Widget tab of SETUP.
+
+**Fixed**
+- The ⌂ button in the stock navigation did not return to Car Home while Android Auto or CarPlay was connected.
+
+**Good to know**
+- We have not been able to read the drive mode in this car yet. If it cannot be read, it is left out of the strip.
+- The average speed zone display is based on information from another car model.
 
 ## 1.21 (2027-01-02)
 

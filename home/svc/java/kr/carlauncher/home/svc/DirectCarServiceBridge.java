@@ -212,24 +212,38 @@ final class DirectCarServiceBridge {
 
     private Object system;
 
-    /** 점검 기록용. 드라이브 모드의 숫자들(다른 차에서는 0 컴포트, 1 스포츠, 2 에코, 5 스마트, 15 모름)과 후방 카메라. */
-    String modes() {
-        StringBuilder s = new StringBuilder("모드");
+    private volatile String modeSeen = "";
+
+    /** 드라이브 모드 번호(팰리세이드에서는 0 컴포트, 1 스포츠, 2 에코, 5 스마트, 15 모름). 못 읽으면 null. */
+    Integer driveMode() {
+        StringBuilder s = new StringBuilder();
+        Integer now = null;
         try {
             if (system == null) system = Class.forName(IFACE_SYSTEM + "$Stub", false, getInterfaceLoader(false)).getMethod("asInterface", IBinder.class).invoke(null, getBinder(SVC_SYSTEM));
             Object mode = system.getClass().getMethod("getIndividualDriveMode").invoke(system);
-            if (mode == null) s.append(" 없음");
-            else for (Field f : mode.getClass().getDeclaredFields()) {
-                if (f.getType() != int.class || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                s.append(' ').append(f.getName()).append('=').append(f.getInt(mode));
+            // 01-02 실차에서는 int 칸이 하나도 없었다. 모든 칸을 보고, 무엇이 있었는지 기록에 남긴다
+            for (Class<?> c = mode == null ? null : mode.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                s.append(c.getSimpleName()).append(' ');
+                for (Field f : c.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(mode);
+                    s.append(f.getName()).append('=').append(v instanceof Number || v instanceof Boolean || v instanceof Enum ? v : f.getType().getSimpleName()).append(' ');
+                    if (v instanceof Number && f.getName().toLowerCase(java.util.Locale.US).startsWith("mcurrent")) now = ((Number) v).intValue();
+                }
             }
+            if (mode == null) s.append("없음");
         } catch (Throwable t) {
             system = null; // 서비스가 다시 떴을 수 있으니 다음에 새로 잡는다
-            s.append(" 못 읽음 ").append((t.getCause() == null ? t : t.getCause()).getClass().getSimpleName());
+            s.append("못 읽음 ").append((t.getCause() == null ? t : t.getCause()).getClass().getSimpleName());
         }
-        return s + " 지형=" + callIntNoArg(SVC_SYSTEM, IFACE_SYSTEM, "getTerrainMode", false) + " 후방=" + callIntNoArg("com.hkmc.micom.mode", "com.hkmc.mode.IModeManager", "isRearViewOn", false);
+        String seen = s.toString();
+        if (!seen.equals(modeSeen)) { modeSeen = seen; WidgetLog.mode(seen); }
+        return now == null || now < 0 || now > 14 ? null : now;
     }
+
+    /** 후방 카메라. 1 켜짐, 0 꺼짐. */
+    Integer rear() { return callIntNoArg("com.hkmc.micom.mode", "com.hkmc.mode.IModeManager", "isRearViewOn", false); }
 
     void flushDriveFuel() {
         DriveFuelTracker t = driveFuelTracker;

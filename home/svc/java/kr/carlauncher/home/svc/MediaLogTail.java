@@ -56,6 +56,7 @@ final class MediaLogTail {
                         p = Runtime.getRuntime().exec(new String[]{"logcat", "-v", "brief", "-s",
                                 "BluetoothAvrcpCT:D", "BTA_BT_PLAYER_MANAGER:D", "SplitScreenViewBTAudio:D", "SplitScreen:D",
                                 "AAProjection:I", "ClusterService:D"});
+                        WidgetLog.opened();
                         BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
                         String line;
                         while ((line = r.readLine()) != null) {

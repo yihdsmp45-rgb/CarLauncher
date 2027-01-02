@@ -169,6 +169,12 @@ final class Car {
         return s.toString();
     }
 
+    /** 드라이브 모드 이름. 번호는 팰리세이드에서 알려진 것. 모르는 번호면 빈 글. */
+    String driveMode() {
+        Integer m = whole("drive_mode");
+        return m == null ? "" : m == 0 ? "컴포트" : m == 1 ? "스포츠" : m == 2 ? "에코" : m == 5 ? "스마트" : "";
+    }
+
     /** 주행 가능 거리 km. */
     String range() {
         Integer km = whole("fuel.dte");

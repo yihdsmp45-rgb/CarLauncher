@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "carhome_ctl";
     private static final String CUSTOM_PKG = "kr.carlauncher.home";
-    private static final int EXPECTED_APP_VERSION_CODE = 22;
+    private static final int EXPECTED_APP_VERSION_CODE = 23;
     /** 화면에 있는 버튼의 명령만 받는다. 문·창문·트렁크 등 나머지는 원본 코드에 있어도 막는다. */
     private static final Set<String> ALLOWED_CAR_CMDS = new HashSet<String>(Arrays.asList(
             "climate_auto_power_toggle", "climate_ac_toggle", "rear_defrost_toggle", "wheel_heat_toggle",
@@ -192,6 +192,34 @@ public final class HomeSwitcher {
     });
     private final Object warmerLock = new Object();
     private final File warmerFile, warmerBoot;
+
+    private final StripFeed strip = new StripFeed(new StripFeed.Car() {
+        @Override public String top() { return procWatch.topActivity(); }
+        @Override public Integer rear() { return directCar.rear(); }
+        @Override public Integer driveMode() { return directCar.driveMode(); }
+        @Override public long asked() { return lastVehicleDemandMs; }
+        @Override public void launch() {
+            if (state.homeEnabled) PreferredHomeHelper.runCommandCapture(new String[] {"/system/bin/am", "startservice", "-n", "kr.carlauncher.home/.Strip"}, 4000L);
+        }
+    });
+
+    private void startStrip() {
+        Thread t = new Thread("carhome-svc-strip") {
+            @Override public void run() {
+                while (running) {
+                    long rest = 1000L;
+                    try {
+                        if (serverSocket != null) rest = strip.tick(SystemClock.elapsedRealtime());
+                    } catch (Throwable e) {
+                        System.err.println("[Strip] " + e);
+                    }
+                    try { Thread.sleep(rest); } catch (InterruptedException e) { return; }
+                }
+            }
+        };
+        t.setDaemon(true);
+        t.start();
+    }
 
     private void startWarmer() {
         try {
@@ -339,6 +367,7 @@ public final class HomeSwitcher {
         syncModApkIfNeededAsync();
         startVehiclePoller();
         startWarmer();
+        startStrip();
 
         try {
             while (running) {
@@ -348,7 +377,6 @@ public final class HomeSwitcher {
                     directCar.pollDriveFuelBackground(); // no screen polling: keep counting distance
                 }
                 directCar.pollTires(nowElapsed);
-                WidgetLog.car(directCar.modes() + " " + procWatch.topActivity());
                 if (!apkSyncInProgress && nowElapsed - lastApkCheckElapsed > 60000L) {
                     lastApkCheckElapsed = nowElapsed;
                     syncModApkIfNeededAsync(); // picks up a mod update without a head-unit restart
@@ -617,6 +645,20 @@ public final class HomeSwitcher {
     }
 
     /** 점검 기록에 넣는 홈 전환 상태와 서비스 기록의 끝부분. */
+    /** 순정 화면의 ⌂가 막혔다는 방송을 받았을 때. 차량 홈을 열어도 되면 빈 글, 아니면 그 까닭. */
+    private String homeButton() throws InterruptedException {
+        if (!state.homeEnabled) return "순정 홈을 쓰는 중";
+        String before = pack(procWatch.topActivity());
+        Thread.sleep(StripFeed.projection(before + "/") ? 300L : 200L); // 순정이 스스로 화면을 바꿀 틈
+        String after = pack(procWatch.topActivity());
+        if (after.equals("kr.carlauncher.home")) return "이미 차량 홈";
+        if (!after.equals(before)) return "순정이 바꿈 " + before + " → " + after;
+        Integer rear = directCar.rear();
+        return rear != null && rear == 0 ? "" : "후방 카메라 " + rear;
+    }
+
+    private static String pack(String top) { int i = top.indexOf('/'); return i < 0 ? top : top.substring(0, i); }
+
     private String homeLog() {
         StringBuilder s = new StringBuilder("\n[홈 전환]\n");
         s.append("기본 홈 ").append(pmHelper.resolveCurrentHome()).append("\n후보 ").append(Arrays.toString(pmHelper.queryHomeSet(null)))
@@ -800,6 +842,10 @@ public final class HomeSwitcher {
         String cmd = line == null ? "" : line.trim();
         if ("VEHICLE".equals(cmd)) {
             return buildVehicleResponse();
+        }
+        if ("HOME_BUTTON".equals(cmd)) {
+            String why = homeButton();
+            return new JSONObject().put("ok", why.isEmpty()).put("message", why);
         }
         if ("SAVE_CHECK".equals(cmd)) {
             Map<String, String> now;
@@ -1007,6 +1053,7 @@ public final class HomeSwitcher {
         TemperatureNormalizer.normalizeVehicleMap(mergedVehicleValues);
         String warm = warmer.note(SystemClock.elapsedRealtime());
         if (!warm.isEmpty()) mergedVehicleValues.put("warmer.note", warm);
+        strip.put(mergedVehicleValues);
         Boolean fastened = belt;
         if (fastened != null && SystemClock.elapsedRealtime() - beltAt < 15_000L) mergedVehicleValues.put("belt.passenger", fastened ? "1" : "0");
         if (cachedVehicleJson != null && mergedVehicleValues.equals(published)) return; // 그대로면 답도 글자까지 같게 두어 앱이 다시 풀지 않는다

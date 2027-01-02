@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.carlauncher.home"
-    android:versionCode="22" android:versionName="1.21">
+    android:versionCode="23" android:versionName="1.22">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <!-- USB의 차량 사진 읽기, 블루투스 곡 재생·멈춤. 차 값은 권한 없이 서비스(carhome-svc)가 읽어 준다 -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
+    <!-- 안드로이드 오토·카플레이 위의 띠 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application android:label="@string/app_name" android:icon="@drawable/ic_app" android:allowBackup="false" android:theme="@style/Home">
         <uses-library android:name="com.broadcom.bt" android:required="false" />
         <!-- disableSS: 순정 분할 화면이 홈을 반으로 줄이지 않게 (차에만 있는 속성) -->
@@ -21,5 +23,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".HomeButton" android:exported="true">
+            <intent-filter><action android:name="com.hkmc.mobis.action.HOME_BLOCK" /></intent-filter>
+        </receiver>
+        <service android:name=".Strip" android:exported="false" />
     </application>
 </manifest>

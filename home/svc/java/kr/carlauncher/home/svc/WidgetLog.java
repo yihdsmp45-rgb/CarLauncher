@@ -1,5 +1,6 @@
 package kr.carlauncher.home.svc;
 
+import android.os.SystemClock;
 import java.util.ArrayDeque;
 import java.util.Locale;
 import java.util.Map;
@@ -33,8 +34,48 @@ final class WidgetLog {
         }
         StringBuilder s = new StringBuilder();
         for (m = NUMBER.matcher(line); m.find(); ) s.append(' ').append(m.group(1)).append('=').append(m.group(2));
-        if (s.length() > 0) put(navi, call, call + s);
+        if (s.length() == 0) return;
+        String v = s.toString();
+        camera(call, v);
+        if (call.equals("updateNaviWarnDist")) v = v.contains("=65535") ? " 끝" : " 시작"; // 10 m마다 오므로 처음과 끝만 적는다
+        put(navi, call, call + v);
     }
+
+    private static final long KEPT_MS = 180_000L; // 신호 대기로 거리가 그대로일 때도 남아 있게
+    private static volatile int limit, type, dist = -1, average;
+    private static volatile long distAt, averageAt, quietUntil;
+
+    /** logcat을 새로 열면 지난 줄이 쏟아진다. 그동안의 단속 안내는 쓰지 않는다. */
+    static void opened() { quietUntil = SystemClock.elapsedRealtime() + 2_000L; }
+
+    /** 단속 안내. 거리는 끝나면 65535가 온다. 종류 9는 단속이 아닌 그 길의 제한속도(01-02 실차). */
+    private static void camera(String call, String v) {
+        long now = SystemClock.elapsedRealtime();
+        if (now < quietUntil) return;
+        if (call.equals("updateTBTTrapInfo")) { limit = number(v, "speedLimit"); type = number(v, "speedInfoType"); }
+        else if (call.equals("updateNaviWarnDist")) {
+            int over = number(v, "warnDistOverDec"), under = number(v, "warnDistUnderDec"), scale = number(v, "warnDistScale");
+            dist = over < 0 || over >= 65535 ? -1 : scale == 0 ? over : scale == 1 && under >= 0 && under < 10 ? over * 1000 + under * 100 : -1;
+            distAt = now;
+        } else if (v.contains("rangeAvgSpeed")) { average = number(v, "rangeAvgSpeed"); averageAt = now; }
+    }
+
+    private static int number(String v, String key) {
+        int i = v.indexOf(' ' + key + '=');
+        if (i < 0) return -1;
+        int from = i + key.length() + 2, to = v.indexOf(' ', from);
+        try { return Integer.parseInt(v.substring(from, to < 0 ? v.length() : to)); } catch (NumberFormatException e) { return -1; }
+    }
+
+    static void camera(Map<String, String> out, long now) {
+        boolean near = dist >= 0 && now - distAt < KEPT_MS, section = average > 0 && average < 250 && now - averageAt < KEPT_MS;
+        boolean on = limit > 0 && limit <= 200 && (section || near && type != 9);
+        out.put("cam.limit", on ? String.valueOf(limit) : "0");
+        out.put("cam.dist", on && near ? String.valueOf(dist) : "-1");
+        out.put("cam.avg", on && section ? String.valueOf(average) : "-1");
+    }
+
+    static void mode(String fields) { put(cars, "mode", "드라이브 모드 칸: " + fields); }
 
     private static void put(ArrayDeque<String> to, String key, String v) {
         synchronized (to) {
